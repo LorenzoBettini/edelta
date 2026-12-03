@@ -36,6 +36,7 @@ import org.eclipse.swtbot.swt.finder.widgets.SWTBotMenu;
 import org.eclipse.swtbot.swt.finder.widgets.SWTBotShell;
 import org.eclipse.swtbot.swt.finder.widgets.SWTBotTree;
 import org.eclipse.swtbot.swt.finder.widgets.SWTBotTreeItem;
+import org.eclipse.ui.PlatformUI;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
@@ -59,6 +60,7 @@ public class EdeltaSwtbotTest {
 	private static final String PROJECT_EXPLORER = "Project Explorer";
 	private static final String CATEGORY_NAME = "Edelta";
 	private static SWTWorkbenchBot bot;
+	private static SWTBotShell workbenchShell;
 
 	private static final List<IStatus> pictoErrors = new CopyOnWriteArrayList<>();
 	private static final ILogListener pictoLogListener = (status, plugin) -> {
@@ -82,6 +84,8 @@ public class EdeltaSwtbotTest {
 
 		EdeltaUiTestUtils.closeWelcomePage();
 		EdeltaUiTestUtils.openProjectExplorer();
+		workbenchShell = bot.getDisplay().syncCall(() ->
+				new SWTBotShell(PlatformUI.getWorkbench().getActiveWorkbenchWindow().getShell()));
 	}
 
 	@AfterClass
@@ -147,7 +151,7 @@ public class EdeltaSwtbotTest {
 	}
 
 	private SWTBotMenu buildAutomaticallyMenu() {
-		return bot.menu("Project", 1).menu("Build Automatically");
+		return workbenchShell.menu().menu("Project", true, 1).menu("Build Automatically");
 	}
 
 	protected boolean isProjectCreated(String name) {
@@ -287,7 +291,7 @@ public class EdeltaSwtbotTest {
 			@Override
 			public boolean test() throws Exception {
 				System.out.println("### File -> New -> Project...");
-				bot.menu("File").menu("New").menu("Project...").click();
+				workbenchShell.menu().menu("File").menu("New").menu("Project...").click();
 				return true;
 			}
 
@@ -303,24 +307,24 @@ public class EdeltaSwtbotTest {
 		});
 	}
 
-	@Test
-	public void canCreateANewExampleProject() throws OperationCanceledException {
+	private void createProject(String template) {
 		fileNewProject();
 
 		SWTBotShell shell = bot.shell("New Project");
 		shell.activate();
-		SWTBotTreeItem categoryNode = bot.tree().expandNode(CATEGORY_NAME);
+		SWTBot wizardBot = shell.bot();
+		SWTBotTreeItem categoryNode = wizardBot.tree().expandNode(CATEGORY_NAME);
 		categoryNode.select("Edelta Project");
 
-		bot.button("Next >").click();
+		wizardBot.button("Next >").click();
 
-		bot.textWithLabel("Project name:").setText(MY_TEST_PROJECT);
+		wizardBot.textWithLabel("Project name:").setText(MY_TEST_PROJECT);
 
-		bot.button("Next >").click();
+		wizardBot.button("Next >").click();
 
-		bot.table().select("Edelta Example Project");
+		wizardBot.table().select(template);
 
-		bot.button("Finish").click();
+		wizardBot.button("Finish").click();
 
 		// creation of a project might require some time
 		bot.waitUntil(shellCloses(shell), SWTBotPreferences.TIMEOUT);
@@ -329,6 +333,11 @@ public class EdeltaSwtbotTest {
 		waitingForPluginModel();
 
 		waitingForBuild();
+	}
+
+	@Test
+	public void canCreateANewExampleProject() throws OperationCanceledException {
+		createProject("Edelta Example Project");
 
 		bot.waitUntil(new ICondition() {
 			@Override
@@ -354,30 +363,7 @@ public class EdeltaSwtbotTest {
 
 	@Test
 	public void canCreateANewEmptyProject() throws OperationCanceledException {
-		fileNewProject();
-
-		SWTBotShell shell = bot.shell("New Project");
-		shell.activate();
-		SWTBotTreeItem categoryNode = bot.tree().expandNode(CATEGORY_NAME);
-		categoryNode.select("Edelta Project");
-
-		bot.button("Next >").click();
-
-		bot.textWithLabel("Project name:").setText(MY_TEST_PROJECT);
-
-		bot.button("Next >").click();
-
-		bot.table().select("Edelta Empty Project");
-
-		bot.button("Finish").click();
-
-		// creation of a project might require some time
-		bot.waitUntil(shellCloses(shell), SWTBotPreferences.TIMEOUT);
-		assertTrue("Project doesn't exist: " + MY_TEST_PROJECT, isProjectCreated(MY_TEST_PROJECT));
-
-		waitingForPluginModel();
-
-		waitingForBuild();
+		createProject("Edelta Empty Project");
 	}
 
 	@Test
