@@ -25,6 +25,7 @@ public class ExamXMLExampleTest extends AbstractEdeltaExamplesTest {
 			ecores,
 			models
 		);
+		assertValid(engine);
 	}
 
 	@Test
@@ -42,6 +43,7 @@ public class ExamXMLExampleTest extends AbstractEdeltaExamplesTest {
 			ecores,
 			models
 			);
+		assertValid(engine);
 	}
 
 }
