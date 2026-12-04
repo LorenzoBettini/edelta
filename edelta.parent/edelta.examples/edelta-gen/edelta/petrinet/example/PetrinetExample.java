@@ -29,6 +29,10 @@ public class PetrinetExample extends EdeltaDefaultRuntime {
     refactorings = new EdeltaRefactorings(this);
   }
 
+  /**
+   * An original connection represents an arc with unit weight.
+   * The default applies to migrated arcs without explicitly setting their weight.
+   */
   public EAttribute addWeightAttribute(final EClass c) {
     final Consumer<EAttribute> _function = (EAttribute it) -> {
       EdeltaUtils.makeRequired(it);
@@ -37,10 +41,18 @@ public class PetrinetExample extends EdeltaDefaultRuntime {
     return this.stdLib.addNewEAttribute(c, "weight", getEDataType("ecore", "EInt"), _function);
   }
 
+  /**
+   * Renaming is handled implicitly by the migration mechanism.
+   */
   public void modifyNet(final EPackage it) {
     getEClass("petrinet", "Net").setName("Petrinet");
   }
 
+  /**
+   * Reify place-to-transition connections as PTArc objects.
+   * referenceToClass also migrates the existing links into arc instances,
+   * initially contained in their source places.
+   */
   public void introducePTArc(final EPackage it) {
     EClass _referenceToClass = this.refactorings.referenceToClass("PTArc", getEReference("petrinet", "Place", "dst"));
     final Procedure1<EClass> _function = (EClass it_1) -> {
@@ -53,6 +65,10 @@ public class PetrinetExample extends EdeltaDefaultRuntime {
     getEReference("petrinet", "PTArc", "place").setName("src");
   }
 
+  /**
+   * Analogously, reify transition-to-place connections as TPArc objects,
+   * initially contained in their source transitions.
+   */
   public void introduceTPArc(final EPackage it) {
     EClass _referenceToClass = this.refactorings.referenceToClass("TPArc", getEReference("petrinet", "Transition", "dst"));
     final Procedure1<EClass> _function = (EClass it_1) -> {
