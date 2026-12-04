@@ -25,6 +25,7 @@ public class PetrinetExampleTest extends AbstractEdeltaExamplesTest {
 			ecores,
 			models
 		);
+		assertValid(engine);
 	}
 
 }

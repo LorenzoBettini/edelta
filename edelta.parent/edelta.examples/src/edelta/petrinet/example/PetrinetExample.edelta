@@ -10,16 +10,27 @@ metamodel "ecore"
 
 use EdeltaRefactorings as refactorings
 
+/**
+ * An original connection represents an arc with unit weight.
+ * The default applies to migrated arcs without explicitly setting their weight.
+ */
 def addWeightAttribute(EClass c) {
 	c.addNewEAttribute("weight", ecoreref(EInt)) [
 		makeRequired // lowerBound = 1
+		defaultValueLiteral = "1"
 	]
 }
 
+/** Renaming is handled implicitly by the migration mechanism. */
 modifyEcore modifyNet epackage petrinet {
 	ecoreref(Net).name = "Petrinet"
 }
 
+/**
+ * Reify place-to-transition connections as PTArc objects.
+ * referenceToClass also migrates the existing links into arc instances,
+ * initially contained in their source places.
+ */
 modifyEcore introducePTArc epackage petrinet {
 	refactorings.referenceToClass("PTArc", ecoreref(Place.dst)) => [
 		addWeightAttribute
@@ -30,6 +41,10 @@ modifyEcore introducePTArc epackage petrinet {
 	ecoreref(PTArc.place).name = "src"
 }
 
+/**
+ * Analogously, reify transition-to-place connections as TPArc objects,
+ * initially contained in their source transitions.
+ */
 modifyEcore introduceTPArc epackage petrinet {
 	refactorings.referenceToClass("TPArc", ecoreref(Transition.dst)) => [
 		addWeightAttribute
@@ -41,9 +56,10 @@ modifyEcore introduceTPArc epackage petrinet {
 }
 
 modifyEcore introduceAbstractArc epackage petrinet {
-	val arc = refactorings.extractSuperclass("Arc",
-		#[ecoreref(PTArc.weight), ecoreref(TPArc.weight)])
+	// Factor out the common weight attribute into an abstract superclass.
+	val arc = refactorings.extractSuperclass("Arc", #[ecoreref(PTArc.weight), ecoreref(TPArc.weight)])
 
+	// Centralize the containment of both kinds of arcs in the net.
 	val netRef = arc.addNewEReference("net", ecoreref(Petrinet))
 
 	val arcs = ecoreref(Petrinet).addNewEReference("arcs", arc) [
@@ -52,21 +68,35 @@ modifyEcore introduceAbstractArc epackage petrinet {
 		makeBidirectional(netRef)
 	]
 
-	// drop containment from Place and Transition
+	// The outgoing references must remain, but they no longer own the arcs.
+	// Their opposites (PTArc.src and TPArc.src) now denote ordinary references.
 	val placeOut = ecoreref(Place.out)
 	placeOut.dropContainment
 	val transitionOut = ecoreref(Transition.out)
 	transitionOut.dropContainment
 
-	// because Arc objects must be contained in Petrinet.arcs
+	// Intercept copying of the former containment references in the source model.
+	// At this migration step, the source already contains explicit arc objects.
+	// copyRule replaces the default copying behavior for the matched features.
 	modelMigration[
 		copyRule(
-			[f | isRelatedTo(f, placeOut) || isRelatedTo(f, transitionOut)],
-			[f, oldObj, newObj |
+			[f|isRelatedTo(f, placeOut) || isRelatedTo(f, transitionOut)],
+			[ f, oldObj, newObj |
+				// oldObj is the source place or transition; its container is the net.
+				// getMigrated retrieves existing copies or creates them on demand.
 				val migratedNet = getMigrated(oldObj.eContainer)
 				val migratedArcs = getMigrated(oldObj.getValueAsList(f))
+
+				// Move ownership of the migrated arcs to the net.
+				// EMF also establishes the opposite Arc.net reference.
 				migratedNet.getValueAsList(arcs).addAll(migratedArcs)
+
+				// Since copyRule replaces normal copying, explicitly restore out.
+				// f belongs to the source metamodel; use its evolved counterpart.
+				// EMF also restores each arc's opposite src reference.
+				newObj.eSet(getMigrated(f), migratedArcs)
 			]
 		)
 	]
+
 }
