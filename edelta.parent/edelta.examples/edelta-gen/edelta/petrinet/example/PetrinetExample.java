@@ -65,8 +65,7 @@ public class PetrinetExample extends EdeltaDefaultRuntime {
   }
 
   public void introduceAbstractArc(final EPackage it) {
-    final EClass arc = this.refactorings.extractSuperclass("Arc", 
-      Collections.<EStructuralFeature>unmodifiableList(CollectionLiterals.<EStructuralFeature>newArrayList(getEAttribute("petrinet", "PTArc", "weight"), getEAttribute("petrinet", "TPArc", "weight"))));
+    final EClass arc = this.refactorings.extractSuperclass("Arc", Collections.<EStructuralFeature>unmodifiableList(CollectionLiterals.<EStructuralFeature>newArrayList(getEAttribute("petrinet", "PTArc", "weight"), getEAttribute("petrinet", "TPArc", "weight"))));
     final EReference netRef = this.stdLib.addNewEReference(arc, "net", getEClass("petrinet", "Petrinet"));
     final Consumer<EReference> _function = (EReference it_1) -> {
       EdeltaUtils.makeContainment(it_1);
@@ -86,6 +85,7 @@ public class PetrinetExample extends EdeltaDefaultRuntime {
         final EObject migratedNet = it_1.getMigrated(oldObj.eContainer());
         final Collection<EObject> migratedArcs = it_1.<EObject>getMigrated(EdeltaEcoreUtil.getValueAsList(oldObj, f));
         EdeltaEcoreUtil.getValueAsList(migratedNet, arcs).addAll(migratedArcs);
+        newObj.eSet(it_1.<EStructuralFeature>getMigrated(f), migratedArcs);
       };
       it_1.copyRule(_function_2, _function_3);
     };
