@@ -32,6 +32,7 @@ public class PetrinetExample extends EdeltaDefaultRuntime {
   public EAttribute addWeightAttribute(final EClass c) {
     final Consumer<EAttribute> _function = (EAttribute it) -> {
       EdeltaUtils.makeRequired(it);
+      it.setDefaultValueLiteral("1");
     };
     return this.stdLib.addNewEAttribute(c, "weight", getEDataType("ecore", "EInt"), _function);
   }
