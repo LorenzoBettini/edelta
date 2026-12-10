@@ -158,7 +158,7 @@ public class EdeltaModelMigrator {
 		}
 	}
 
-	private EdeltaModelManager originalModelManager;
+	private EdeltaModelManager sourceModelManager;
 	private final EdeltaModelManager evolvingModelManager;
 	private Map<EObject, EObject> mapOfCopiedEcores;
 	private EdeltaModelCopier modelCopier;
@@ -189,10 +189,10 @@ public class EdeltaModelMigrator {
 			extends UnaryOperator<EObject> {
 	}
 
-	public EdeltaModelMigrator(EdeltaModelManager originalModelManager) {
-		this.originalModelManager = originalModelManager;
+	public EdeltaModelMigrator(EdeltaModelManager sourceModelManager) {
+		this.sourceModelManager = sourceModelManager;
 		this.evolvingModelManager = new EdeltaModelManager();
-		this.mapOfCopiedEcores = evolvingModelManager.copyEcores(originalModelManager);
+		this.mapOfCopiedEcores = evolvingModelManager.copyEcores(sourceModelManager);
 		this.modelCopier = new EdeltaModelCopier(
 				mapOfCopiedEcores);
 	}
@@ -205,7 +205,7 @@ public class EdeltaModelMigrator {
 	 * This simulates what the final model migration should do.
 	 */
 	public void copyModels() {
-		copyModels(modelCopier, originalModelManager, evolvingModelManager);
+		copyModels(modelCopier, sourceModelManager, evolvingModelManager);
 	}
 
 	private void copyModels(EdeltaModelCopier edeltaModelCopier, EdeltaModelManager from, EdeltaModelManager into) {
@@ -247,7 +247,7 @@ public class EdeltaModelMigrator {
 				super.copyAttributeValue(eAttribute, eObject, value, setting);
 			}
 		};
-		copyModels(modelCopier, originalModelManager, evolvingModelManager);
+		copyModels(modelCopier, sourceModelManager, evolvingModelManager);
 		updateMigrationContext();
 	}
 
@@ -279,7 +279,7 @@ public class EdeltaModelMigrator {
 				super.copyAttributeValue(eAttribute, eObject, value, setting);
 			}
 		};
-		copyModels(modelCopier, originalModelManager, evolvingModelManager);
+		copyModels(modelCopier, sourceModelManager, evolvingModelManager);
 		updateMigrationContext();
 	}
 
@@ -345,7 +345,7 @@ public class EdeltaModelMigrator {
 					runnable.run();
 			}
 		};
-		copyModels(modelCopier, originalModelManager, evolvingModelManager);
+		copyModels(modelCopier, sourceModelManager, evolvingModelManager);
 		if (postCopy != null)
 			postCopy.run();
 		updateMigrationContext();
@@ -452,7 +452,7 @@ public class EdeltaModelMigrator {
 					: ((InternalEObject) copyEObject).eSetting(targetEStructuralFeature);
 			}
 		};
-		copyModels(modelCopier, originalModelManager, evolvingModelManager);
+		copyModels(modelCopier, sourceModelManager, evolvingModelManager);
 		updateMigrationContext();
 	}
 
@@ -491,7 +491,7 @@ public class EdeltaModelMigrator {
 				return super.getTarget(eStructuralFeature);
 			}
 		};
-		copyModels(modelCopier, originalModelManager, evolvingModelManager);
+		copyModels(modelCopier, sourceModelManager, evolvingModelManager);
 		updateMigrationContext();
 	}
 
@@ -516,7 +516,7 @@ public class EdeltaModelMigrator {
 				return super.createCopy(eObject);
 			}
 		};
-		copyModels(modelCopier, originalModelManager, evolvingModelManager);
+		copyModels(modelCopier, sourceModelManager, evolvingModelManager);
 		updateMigrationContext();
 	}
 
@@ -536,8 +536,8 @@ public class EdeltaModelMigrator {
 		mapOfCopiedEcores = HashBiMap.create(map).inverse();
 		modelCopier = new EdeltaModelCopier(mapOfCopiedEcores);
 		evolvingModelManager.clearModels();
-		// the original model manager is updated with the copies we have just created
-		originalModelManager = backup;
+		// Use the backup as the source for subsequent migrations.
+		sourceModelManager = backup;
 
 		// we must set the SettingDelegate to null
 		// to force its recreation, so that it takes into

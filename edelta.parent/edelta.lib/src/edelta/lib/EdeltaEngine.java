@@ -27,7 +27,7 @@ public class EdeltaEngine {
 
 	private final EdeltaRuntimeProvider provider;
 
-	private EdeltaModelManager originalModelManager = new EdeltaModelManager();
+	private EdeltaModelManager sourceModelManager = new EdeltaModelManager();
 	private EdeltaModelManager evolvingModelManager;
 
 	public EdeltaEngine(EdeltaRuntimeProvider provider) {
@@ -35,7 +35,7 @@ public class EdeltaEngine {
 	}
 
 	public Resource loadEcoreFile(String path) {
-		return originalModelManager.loadEcoreFile(path);
+		return sourceModelManager.loadEcoreFile(path);
 	}
 
 	/**
@@ -47,15 +47,15 @@ public class EdeltaEngine {
 	 * @throws IOException 
 	 */
 	public Resource loadEcoreFile(String ecoreFile, InputStream inputStream) throws IOException {
-		return originalModelManager.loadEcoreFile(ecoreFile, inputStream);
+		return sourceModelManager.loadEcoreFile(ecoreFile, inputStream);
 	}
 
 	public Resource loadModelFile(String path) {
-		return originalModelManager.loadModelFile(path);
+		return sourceModelManager.loadModelFile(path);
 	}
 
-	public void setOriginalModelManager(EdeltaModelManager manager) {
-		originalModelManager = manager;
+	public void setSourceModelManager(EdeltaModelManager manager) {
+		sourceModelManager = manager;
 	}
 
 	public EdeltaModelManager getEvolvingModelManager() {
@@ -72,7 +72,7 @@ public class EdeltaEngine {
 	 * @throws Exception
 	 */
 	public void execute() throws Exception {
-		var migrator = new EdeltaModelMigrator(originalModelManager);
+		var migrator = new EdeltaModelMigrator(sourceModelManager);
 		evolvingModelManager = migrator.getEvolvingModelManager();
 		var edelta = provider.apply(new EdeltaDefaultRuntime(migrator));
 		edelta.execute();

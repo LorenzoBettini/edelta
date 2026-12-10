@@ -173,9 +173,9 @@ public class EdeltaEngineTest {
 				}
 			}
 		);
-		var originalModelManager = new EdeltaModelManager();
-		engine.setOriginalModelManager(originalModelManager);
-		var ecoreResource = originalModelManager.loadEcoreFile(
+		var sourceModelManager = new EdeltaModelManager();
+		engine.setSourceModelManager(sourceModelManager);
+		var ecoreResource = sourceModelManager.loadEcoreFile(
 				TESTDATA+SIMPLE_TEST_DATA+MY_ECORE);
 		var ePackage = EdeltaResourceUtils.getEPackage(ecoreResource);
 		assertNotNull(ePackage);
@@ -184,7 +184,7 @@ public class EdeltaEngineTest {
 		var myClassModel = engine.loadModelFile(TESTDATA+SIMPLE_TEST_DATA+MY_CLASS);
 		assertEquals("MyClass",
 			myClassModel.getContents().get(0).eClass().getName());
-		originalModelManager.loadModelFile(TESTDATA+SIMPLE_TEST_DATA+MY_ROOT);
+		sourceModelManager.loadModelFile(TESTDATA+SIMPLE_TEST_DATA+MY_ROOT);
 		engine.execute();
 		assertNotNull(engine.getEvolvingModelManager());
 		// make sure the original Ecore is not changed
