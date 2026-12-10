@@ -294,7 +294,7 @@ public class EdeltaVersionMigrator {
 				modelPaths.forEach(e -> LOG.info("Model requiring migration: " + e));
 
 				// We assume EPackages have been loaded and registered by name and nsURI
-				toApply.setOriginalModelManager(modelManager);
+				toApply.setSourceModelManager(modelManager);
 				toApply.execute();
 
 				// note that we never save the evolved ecores: only the models

@@ -62,13 +62,11 @@ class EdeltaModelMigratorTest {
 	private static final String EXPECTATIONS = "../edelta.testdata/expectations/";
 
 	/**
-	 * This stores the original ecores and models, and it's initially shared with
-	 * the model migrator; howver, during the evolution the migrator will update its
-	 * version of the original model manager, so in the tests, after the first model
-	 * migration, this model manager should NOT be used anymore in the tests, since
-	 * it refers to stale elements.
+	 * This stores the initial Ecores and models shared with the model migrator.
+	 * The migrator replaces its source model manager after migration. Use this
+	 * manager only before the first migration because it then refers to stale elements.
 	 */
-	EdeltaModelManager originalModelManager;
+	EdeltaModelManager sourceModelManager;
 
 	/**
 	 * This is always the most recent model manager, which is meant to be used for
@@ -85,7 +83,7 @@ class EdeltaModelMigratorTest {
 
 	@BeforeEach
 	void setup() {
-		originalModelManager = new EdeltaModelManager();
+		sourceModelManager = new EdeltaModelManager();
 		evolvingModelManager = new EdeltaModelManager();
 	}
 
@@ -96,10 +94,10 @@ class EdeltaModelMigratorTest {
 		) {
 		basedir = TESTDATA + subdir;
 		ecoreFiles
-			.forEach(fileName -> originalModelManager.loadEcoreFile(basedir + fileName));
+			.forEach(fileName -> sourceModelManager.loadEcoreFile(basedir + fileName));
 		modelFiles
-			.forEach(fileName -> originalModelManager.loadModelFile(basedir + fileName));
-		var modelMigrator = new EdeltaModelMigrator(originalModelManager);
+			.forEach(fileName -> sourceModelManager.loadModelFile(basedir + fileName));
+		var modelMigrator = new EdeltaModelMigrator(sourceModelManager);
 		evolvingModelManager = modelMigrator.getEvolvingModelManager();
 		return modelMigrator;
 	}
@@ -1601,7 +1599,7 @@ class EdeltaModelMigratorTest {
 			of("MyClass.xmi")
 		);
 
-		var origClass = getEClass(originalModelManager, "mypackage", "MyClass");
+		var origClass = getEClass(sourceModelManager, "mypackage", "MyClass");
 		assertNotNull(origClass);
 		var migratedClass = getEClass(evolvingModelManager, "mypackage", "MyClass");
 		assertNotNull(migratedClass);
@@ -1611,9 +1609,9 @@ class EdeltaModelMigratorTest {
 		var notAnEObject = "test".toUpperCase();
 		assertSame(notAnEObject, modelMigrator.getMigrated(notAnEObject));
 
-		var origfeature1 = getAttribute(originalModelManager,
+		var origfeature1 = getAttribute(sourceModelManager,
 				"mypackage", "MyClass", "myClassStringAttribute");
-		var origfeature2 = getFeature(originalModelManager,
+		var origfeature2 = getFeature(sourceModelManager,
 				"mypackage", "MyRoot", "myReferences");
 
 		var feature1 = getAttribute(evolvingModelManager,
@@ -2018,9 +2016,9 @@ class EdeltaModelMigratorTest {
 		var myOtherAttribute = getAttribute(evolvingModelManager,
 				"mypackage", "MyClass", "myOtherAttribute");
 
-		var myAttributeOriginal = getAttribute(originalModelManager,
+		var myAttributeOriginal = getAttribute(sourceModelManager,
 				"mypackage", "MyClass", "myAttribute");
-		var root = originalModelManager
+		var root = sourceModelManager
 				.getModelResources().iterator().next().getContents().get(0);
 		assertEquals("MyRoot", root.eClass().getName());
 		var myClassO1 = root.eContents().get(0);
@@ -2087,7 +2085,7 @@ class EdeltaModelMigratorTest {
 		var myOtherAttribute = getAttribute(evolvingModelManager,
 				"mypackage", "MyClass", "myOtherAttribute");
 
-		var root = originalModelManager
+		var root = sourceModelManager
 				.getModelResources().iterator().next().getContents().get(0);
 		assertEquals("MyRoot", root.eClass().getName());
 		var myClassO1 = root.eContents().get(0);
@@ -2154,11 +2152,11 @@ class EdeltaModelMigratorTest {
 		var myOtherAttribute = getAttribute(evolvingModelManager,
 				"mypackage", "MyClass", "myOtherAttribute");
 
-		var myAttributeOriginal = getAttribute(originalModelManager,
+		var myAttributeOriginal = getAttribute(sourceModelManager,
 				"mypackage", "MyClass", "myAttribute");
-		var myOtherAttributeOriginal = getAttribute(originalModelManager,
+		var myOtherAttributeOriginal = getAttribute(sourceModelManager,
 				"mypackage", "MyClass", "myOtherAttribute");
-		var root = originalModelManager
+		var root = sourceModelManager
 				.getModelResources().iterator().next().getContents().get(0);
 		assertEquals("MyRoot", root.eClass().getName());
 		var myClassO1 = root.eContents().get(0);
