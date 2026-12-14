@@ -49,6 +49,7 @@
 				</executions>
 				<configuration>
 					<includePluginDependencies>true</includePluginDependencies>
+					<includeProjectDependencies>false</includeProjectDependencies>
 				</configuration>
 				<dependencies>
 					<dependency>

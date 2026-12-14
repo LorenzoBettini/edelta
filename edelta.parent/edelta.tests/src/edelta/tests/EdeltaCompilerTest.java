@@ -40,7 +40,7 @@ public class EdeltaCompilerTest extends EdeltaAbstractCompilerTest {
 
 	@Before
 	public void setup() {
-		compilationTestHelper.setJavaVersion(JavaVersion.JAVA8);
+		compilationTestHelper.setJavaVersion(JavaVersion.JAVA25);
 	}
 
 	@Test
