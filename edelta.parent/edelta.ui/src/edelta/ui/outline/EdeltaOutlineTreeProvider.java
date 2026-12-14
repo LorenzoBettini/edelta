@@ -144,7 +144,7 @@ public class EdeltaOutlineTreeProvider extends DefaultOutlineTreeProvider {
 
 		@Override
 		public <T> T readOnly(IUnitOfWork<T, EObject> work) {
-			return getDocument().tryReadOnly(state -> work.exec(modelElement));
+			return getDocument().tryReadOnly(_ -> work.exec(modelElement));
 		}
 	}
 
@@ -167,7 +167,7 @@ public class EdeltaOutlineTreeProvider extends DefaultOutlineTreeProvider {
 
 		@Override
 		public <T> T readOnly(IUnitOfWork<T, EObject> work) {
-			return getDocument().tryReadOnly(state -> work.exec(owner));
+			return getDocument().tryReadOnly(_ -> work.exec(owner));
 		}
 	}
 }

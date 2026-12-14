@@ -220,7 +220,7 @@ public abstract class EdeltaAbstractTest {
 	}
 
 	protected EPackage createEPackage(String name) {
-		return createEPackage(name, p -> {});
+		return createEPackage(name, _ -> {});
 	}
 
 	protected EPackage createEPackage(String name, Consumer<EPackage> initializer) {
@@ -451,7 +451,7 @@ public abstract class EdeltaAbstractTest {
 	}
 
 	protected EPackage getLastCopiedEPackage(EObject context) {
-		return getCopiedEPackages(context).stream().reduce((first, last) -> last).orElse(null);
+		return getCopiedEPackages(context).stream().reduce((_, last) -> last).orElse(null);
 	}
 
 	protected Collection<EPackage> getCopiedEPackages(EObject context) {

@@ -18,7 +18,7 @@ public class EdeltaModifiedFeatures {
 
 	public void recordChange(EObject object, EStructuralFeature feature, XExpression expression) {
 		if (expression != null) {
-			changes.computeIfAbsent(object, ignored -> new IdentityHashMap<>())
+			changes.computeIfAbsent(object, _ -> new IdentityHashMap<>())
 				.put(feature, new Change(expression, false));
 		}
 	}
@@ -30,7 +30,7 @@ public class EdeltaModifiedFeatures {
 		}
 		for (var feature : object.eClass().getEAllStructuralFeatures()) {
 			if (!feature.isDerived() && !feature.isTransient() && object.eIsSet(feature)) {
-				changes.computeIfAbsent(object, ignored -> new IdentityHashMap<>())
+				changes.computeIfAbsent(object, _ -> new IdentityHashMap<>())
 					.putIfAbsent(feature, new Change(expression, true));
 			}
 		}

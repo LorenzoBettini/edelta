@@ -72,7 +72,7 @@ public class EdeltaRunDependencyAnalysisHandler extends AbstractHandler {
 			// Starting its background jobs inside that operation can cancel the EGL
 			// execution, producing "Terminated by the user" instead of graph HTML.
 			var page = PlatformUI.getWorkbench().getActiveWorkbenchWindow().getActivePage();
-			UIJob.create("Open dependency analysis", uiMonitor -> {
+			UIJob.create("Open dependency analysis", _ -> {
 				page.openEditor(new FileEditorInput(generatedFile),
 					"org.eclipse.emf.ecore.presentation.ReflectiveEditorID");
 				page.showView(PictoView.ID);

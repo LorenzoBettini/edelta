@@ -469,7 +469,7 @@ public class EdeltaEngineTest {
 	private void turnMyClassAttributeValueToUpperCase(EAttribute firstAttribute, EdeltaModelMigrator migrator) {
 		migrator.transformAttributeValueRule(
 			migrator.isRelatedTo(firstAttribute),
-			(feature, oldVal, newVal) -> newVal.toString().toUpperCase()
+			(_, _, newVal) -> newVal.toString().toUpperCase()
 		);
 	}
 

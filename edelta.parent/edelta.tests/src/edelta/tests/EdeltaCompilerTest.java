@@ -2094,7 +2094,7 @@ public class EdeltaCompilerTest extends EdeltaAbstractCompilerTest {
 			var genClass = it.getCompiledClass();
 			try {
 				checkExecutionAndAssertExpectedModifiedEcores(genClass,
-					ecoreNames, expectedModifiedEcores, edelta -> {}
+					ecoreNames, expectedModifiedEcores, _ -> {}
 				);
 			} catch (Exception e) {
 				throw new RuntimeException(e);
@@ -2109,7 +2109,7 @@ public class EdeltaCompilerTest extends EdeltaAbstractCompilerTest {
 			boolean checkValidationErrors) throws IOException {
 		checkCompiledCodeExecutionWithSeveralFiles(ecoreNames,
 			inputs, classToExecute, expectedModifiedEcores, checkValidationErrors,
-			edelta -> {}
+			_ -> {}
 		);
 	}
 

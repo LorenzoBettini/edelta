@@ -1035,13 +1035,13 @@ class EdeltaModelMigratorTest {
 		modelMigrator.transformAttributeValueRule(
 			a ->
 				modelMigrator.isRelatedTo(a, attribute),
-			(feature, o, oldValue) -> EdeltaEcoreUtil.unwrapCollection( // if we come here the old attribute was set
+			(feature, _, oldValue) -> EdeltaEcoreUtil.unwrapCollection( // if we come here the old attribute was set
 				EdeltaEcoreUtil.wrapAsCollection(oldValue, -1)
 					.stream()
 					.map(val -> {
 						try {
 							return Integer.parseInt(val.toString());
-						} catch (NumberFormatException e) {
+						} catch (NumberFormatException _) {
 							return -1;
 						}
 					})
@@ -1076,7 +1076,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1109,7 +1109,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1152,7 +1152,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1187,7 +1187,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1224,7 +1224,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1259,7 +1259,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1331,7 +1331,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1364,7 +1364,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1397,7 +1397,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1432,7 +1432,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1469,7 +1469,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1504,7 +1504,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1537,7 +1537,7 @@ class EdeltaModelMigratorTest {
 		// custom migration rule
 		modelMigrator.transformAttributeValueRule(
 			modelMigrator.isRelatedTo(attribute),
-			(feature, oldObj, oldValue) -> {
+			(_, oldObj, _) -> {
 				var eClass = oldObj.eClass();
 				return Integer.parseInt(
 					oldObj.eGet(eClass.getEStructuralFeature(attributeName)).toString());
@@ -1570,7 +1570,7 @@ class EdeltaModelMigratorTest {
 		// custom migration rule
 		modelMigrator.transformAttributeValueRule(
 				modelMigrator.isRelatedTo(attribute),
-			(feature, o, oldValue) -> {
+			(_, o, _) -> {
 				// o is the old object,
 				// so we must use the original feature to retrieve the value to copy
 				// that is, don't use attribute, which is the one of the new package
@@ -2095,7 +2095,7 @@ class EdeltaModelMigratorTest {
 		modelMigrator.transformAttributeValueRule(
 			a ->
 				a.getEAttributeType() == EcorePackage.eINSTANCE.getEString(),
-			(feature, oldObj, oldValue) -> {
+			(feature, _, oldValue) -> {
 				// we make sure we also turn the other object value uppercase
 				// this way we know that this copier is being used.
 				var value = myClassO1.eGet(feature);
@@ -2232,7 +2232,7 @@ class EdeltaModelMigratorTest {
 			f -> // the feature must be originally associated with the
 				// attribute we've just removed
 				modelMigrator.wasRelatedTo(f, attribute),
-			(feature, oldObj, newObj) -> {
+			(_, oldObj, newObj) -> {
 				var migrated = modelMigrator.getMigrated(oldObj);
 				// if we don't use the same copier the objects will be different
 				assertSame(newObj, migrated);
@@ -2286,7 +2286,7 @@ class EdeltaModelMigratorTest {
 			f -> // the feature must be originally associated with the
 				// attribute we've just removed
 				modelMigrator.wasRelatedTo(f, reference),
-			(feature, oldObj, newObj) -> {
+			(feature, oldObj, _) -> {
 				// make sure the copy is correctly propagated when copying a collection
 				var oldValue = (Collection<?>) oldObj.eGet(feature);
 				var migrated = modelMigrator.getMigrated(oldValue);
@@ -2760,7 +2760,7 @@ class EdeltaModelMigratorTest {
 		// specify the converter using firstname and lastname original values
 		modelMigrator.transformAttributeValueRule(
 			modelMigrator.isRelatedTo(firstName),
-			(feature, o, oldValue) -> {
+			(feature, o, _) -> {
 				// o is the old object,
 				// so we must use the original feature to retrieve the value to copy
 				// that is, don't use attribute, which is the one of the new package
@@ -4370,7 +4370,7 @@ class EdeltaModelMigratorTest {
 				// it's responsibility of the caller to store the new
 				// object in a container...
 				var newReferredObject = referredMap.computeIfAbsent(oldReferredObject,
-					oldReferred -> {
+					_ -> {
 					// ... avoiding duplicates like in this case
 					// where references are meant to be shared
 
@@ -4781,7 +4781,7 @@ class EdeltaModelMigratorTest {
 		modelMigrator.transformAttributeValueRule(
 			a ->
 				modelMigrator.isRelatedTo(a, attribute),
-			(feature, oldObj, oldValue) ->
+			(_, _, oldValue) ->
 				// if we come here the old attribute was set
 				EdeltaEcoreUtil.unwrapCollection(
 					// use the upper bound of the destination attribute, since it might
@@ -4805,7 +4805,7 @@ class EdeltaModelMigratorTest {
 			f -> // the feature must be originally associated with the
 				// attribute we've just removed
 				modelMigrator.wasRelatedTo(f, attribute),
-			(feature, oldObj, newObj) -> copy);
+			(_, _, _) -> copy);
 		return copy;
 	}
 
@@ -4853,7 +4853,7 @@ class EdeltaModelMigratorTest {
 		// remember we must compare to the original metamodel element
 		modelMigrator.featureMigratorRule(
 			modelMigrator.wasRelatedTo(featureToPush),
-			(feature, oldObj, newObj) -> pushedDownFeatures.get(newObj.eClass())
+			(_, _, newObj) -> pushedDownFeatures.get(newObj.eClass())
 		);
 		return pushedDownFeatures.values();
 	}
@@ -5186,7 +5186,7 @@ class EdeltaModelMigratorTest {
 		if (valueMerger != null) {
 			modelMigrator.copyRule(
 				modelMigrator.wasRelatedTo(firstFeature),
-				(feature, oldObj, newObj) -> {
+				(_, oldObj, newObj) -> {
 					var originalFeatures = features.stream()
 							.map(modelMigrator::getOriginal);
 					var oldValues = originalFeatures
@@ -5222,7 +5222,7 @@ class EdeltaModelMigratorTest {
 		if (valueMerger != null) {
 			modelMigrator.copyRule(
 				modelMigrator.wasRelatedTo(firstFeature),
-				(feature, oldObj, newObj) -> {
+				(_, oldObj, newObj) -> {
 					var originalFeatures = features.stream()
 							.map(modelMigrator::getOriginal);
 					// for references we must get the copied EObject
