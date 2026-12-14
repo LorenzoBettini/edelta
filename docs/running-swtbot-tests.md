@@ -1,9 +1,9 @@
 # Running packaged-product SWTBot tests
 
-Run these commands from the repository root with Java 25. Use a display with a
-window manager so SWTBot can activate windows and interact with the Eclipse
-workbench. On Linux, Picto also needs the native SWT browser runtime. On
-Ubuntu, install `libwebkit2gtk-4.1-0`.
+Run these commands from the repository root with Java 25. SWTBot needs a
+graphical display to interact with the Eclipse workbench. On Linux, Picto also
+needs the native SWT browser runtime. On Ubuntu, install
+`libwebkit2gtk-4.1-0`.
 
 The `test-ide` profile builds the product archives and runs SWTBot against
 the archive for the host platform in the same Maven reactor. After a platform
@@ -55,16 +55,30 @@ BASH
 
 ## Watch the tests in a Xephyr window on Linux
 
-With Xephyr and Openbox available, start the nested X server in a terminal
-in your graphical session. Use a free display number and keep this terminal
-running.
+The packaged-product suite runs on Xephyr without a window manager. Start
+Xephyr in a terminal in your graphical session. Use a free display number
+and keep this terminal running.
 
 ```sh
 Xephyr :50 -screen 1600x1000 -nolisten tcp
 ```
 
-In a second terminal at the repository root, start Openbox on the nested
-display and run Maven there:
+In a second terminal at the repository root, run Maven on that display:
+
+```sh
+env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE DISPLAY=:50 GDK_BACKEND=x11 \
+  dbus-run-session -- ./mvnw -B -f edelta.parent/pom.xml verify -Ptest-ide \
+    -pl :edelta.swtbot.tests -am \
+    -Dtycho.localArtifacts=ignore -Djgit.dirtyWorkingTree=ignore
+```
+
+When Maven finishes, press Ctrl+C in the first terminal to stop Xephyr.
+
+### Add Openbox to Xephyr
+
+If workbench windows have focus or activation problems in your environment,
+start Xephyr as above, then use this command in the second terminal to start
+Openbox before Maven:
 
 ```sh
 env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE DISPLAY=:50 GDK_BACKEND=x11 \

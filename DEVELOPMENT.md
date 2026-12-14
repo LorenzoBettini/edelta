@@ -183,10 +183,10 @@ env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE GDK_BACKEND=x11 \
   -Dtycho.localArtifacts=ignore -Djgit.dirtyWorkingTree=ignore
 ```
 
-Packaged-product SWTBot needs a display with a window manager. The
+Packaged-product SWTBot needs a graphical display. The
 [SWTBot guide](docs/running-swtbot-tests.md) shows how to build and test the
-product from a desktop session, in a hidden Xvfb display with Openbox, or in a
-visible Xephyr window on Linux.
+product from a desktop session, in a hidden Xvfb display with Openbox, or in
+a visible Xephyr window with optional Openbox on Linux.
 
 ### Inspecting test results
 
@@ -316,8 +316,8 @@ CI-equivalent command is:
   -Dtycho.localArtifacts=ignore -Djgit.dirtyWorkingTree=ignore
 ```
 
-This workflow requires the appropriate display, window manager, and product
-harness. The aggregate coverage output is under
+Use one of the display setups in the [SWTBot guide](docs/running-swtbot-tests.md)
+for this workflow. The aggregate coverage output is under
 `edelta.parent/edelta.tests.report/target/site/jacoco-aggregate/`.
 Focused class coverage and full aggregate coverage are different measurements.
 
