@@ -163,22 +163,15 @@ public class EdeltaInterpreterResourceListener extends EContentAdapter {
 	}
 
 	private boolean isToBeRemoved(Diagnostic d) {
-		if (d instanceof EdeltaInterpreterDiagnostic)
-			return false;
-		if (d instanceof XtextLinkingDiagnostic)
-			return true;
-		if (d instanceof EObjectDiagnosticImpl diagnosticImpl) {
-			// during typing if the EdeltaEcoreReferenceExpression.EdeltaEcoreReference
-			// is not resolved, RootResolvedTypes will put an error of type mismatch
-			// the interpreter might change the metamodel and later the ecoreref
-			// might become valid, so we must remove previous errors when the metamodel
-			// changes.
-			// Note that this is not only the case for a diagnostic on an ecoreref itself,
-			// but also for other expressions that might have a type mismatch
-			// due to an ecoreref.
+		return switch (d) {
+			case EdeltaInterpreterDiagnostic _ -> false;
+			case XtextLinkingDiagnostic _ -> true;
+			// A metamodel change can resolve a type mismatch on an ecoreref
+			// or on an expression that depends on it.
 			// See https://github.com/LorenzoBettini/edelta/issues/560
-			return IssueCodes.INCOMPATIBLE_TYPES.equals(diagnosticImpl.getCode());
-		}
-		return false;
+			case EObjectDiagnosticImpl diagnostic ->
+				IssueCodes.INCOMPATIBLE_TYPES.equals(diagnostic.getCode());
+			case null, default -> false;
+		};
 	}
 }

@@ -23,7 +23,7 @@ public class EdeltaCopiedEPackagesMap {
 
 	public void setCopies(Collection<EPackage> copies, Map<EObject, EObject> copyMap) {
 		for (var copy : copies) {
-			packagesByName.computeIfAbsent(copy.getName(), key -> copy);
+			packagesByName.computeIfAbsent(copy.getName(), _ -> copy);
 		}
 		inverse = HashBiMap.create(copyMap).inverse();
 	}

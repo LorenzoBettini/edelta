@@ -154,14 +154,13 @@ public class EdeltaInterpreterResourceListenerTest extends EdeltaAbstractTest {
 
 	@Test
 	public void testDoesNotClearEdeltaInterpreterDiagnosticWhenEPackageChanges() {
-		// fill the resource with errors and warnings
-		resource.getErrors().add(mock(EdeltaInterpreterDiagnostic.class));
-		resource.getWarnings().add(mock(EdeltaInterpreterDiagnostic.class));
-		// change the package contents
+		var interpreterDiagnostic = mock(EdeltaInterpreterDiagnostic.class);
+		when(interpreterDiagnostic.getCode()).thenReturn(IssueCodes.INCOMPATIBLE_TYPES);
+		resource.getErrors().add(interpreterDiagnostic);
+		resource.getWarnings().add(interpreterDiagnostic);
 		ePackage.getEClassifiers().get(0).setName("Modified");
-		// make sure the XtextLinkingDiagnostics are removed
-		assertThat(resource.getErrors()).hasSize(1);
-		assertThat(resource.getWarnings()).hasSize(1);
+		assertThat(resource.getErrors()).containsExactly(interpreterDiagnostic);
+		assertThat(resource.getWarnings()).containsExactly(interpreterDiagnostic);
 	}
 
 	@Test

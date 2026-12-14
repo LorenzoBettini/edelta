@@ -123,7 +123,7 @@ public class EdeltaQuickfixProvider extends XbaseWithAnnotationsQuickfixProvider
 			"Move to the right position",
 			"Move to the right position",
 			E_OBJECT_GIF,
-			(var element, var context) -> {
+			(var element, var _) -> {
 				var forwardEcoreRef = (EdeltaEcoreArgument) element;
 				// the expression to move
 				var expToMove = getContainingBlockXExpression(forwardEcoreRef);

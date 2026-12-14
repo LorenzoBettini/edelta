@@ -74,7 +74,7 @@ public class EdeltaUiTestUtils {
 				project.getFullPath(), // relative to the workspace
 				new File(projectToImportPath), // absolute path
 				FileSystemStructureProvider.INSTANCE,
-				s -> IOverwriteQuery.ALL);
+				_ -> IOverwriteQuery.ALL);
 		// this means: copy the imported project into workspace
 		importOperation.setCreateContainerStructure(false);
 		importOperation.run(new NullProgressMonitor());

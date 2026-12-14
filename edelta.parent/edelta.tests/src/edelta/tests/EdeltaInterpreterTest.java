@@ -222,7 +222,7 @@ public class EdeltaInterpreterTest extends EdeltaAbstractTest {
 					op(it)
 				]
 			}
-			""", it -> {
+			""", _ -> {
 				// never gets here
 			});
 		}).isInstanceOf(EdeltaInterpreterWrapperException.class)
@@ -247,7 +247,7 @@ public class EdeltaInterpreterTest extends EdeltaAbstractTest {
 					op(it)
 				]
 			}
-			""", it -> {
+			""", _ -> {
 				// never gets here
 			});
 		}).isInstanceOf(EdeltaInterpreterWrapperException.class)
@@ -294,7 +294,7 @@ public class EdeltaInterpreterTest extends EdeltaAbstractTest {
 			}
 			""",
 			false,
-			it -> {
+			_ -> {
 				// never gets here
 			});
 		})
@@ -406,7 +406,7 @@ public class EdeltaInterpreterTest extends EdeltaAbstractTest {
 		// avoids NPE
 		modifyEcore aTest2 epackage foo
 		""",
-		false, it -> {});
+		false, _ -> {});
 	}
 
 	@Test
@@ -953,7 +953,7 @@ public class EdeltaInterpreterTest extends EdeltaAbstractTest {
 			}
 			"""),
 			false,
-			it -> {
+			_ -> {
 				// nothing to check as long as no exception is thrown
 				// (meaning that the interpreter is not executed on that modifyEcore op)
 			});

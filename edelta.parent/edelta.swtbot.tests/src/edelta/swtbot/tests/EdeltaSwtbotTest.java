@@ -158,7 +158,7 @@ public class EdeltaSwtbotTest {
 		try {
 			getProjectTreeItem(name);
 			return true;
-		} catch (WidgetNotFoundException e) {
+		} catch (WidgetNotFoundException _) {
 			return false;
 		}
 	}
@@ -167,7 +167,7 @@ public class EdeltaSwtbotTest {
 		try {
 			getProjectTreeItem(project).expand().expandNode(filePath);
 			return true;
-		} catch (WidgetNotFoundException e) {
+		} catch (WidgetNotFoundException _) {
 			return false;
 		}
 	}
@@ -207,7 +207,7 @@ public class EdeltaSwtbotTest {
 			try {
 				buffer.append(iMarker.getAttribute(IMarker.MESSAGE) + "\n");
 				buffer.append(iMarker.getAttribute(IMarker.SEVERITY) + "\n");
-			} catch (CoreException e) {
+			} catch (CoreException _) {
 				// nothing to do
 			}
 		}

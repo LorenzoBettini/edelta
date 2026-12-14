@@ -385,7 +385,7 @@ public class EdeltaTest {
 	@Test
 	public void testModelMigrationNull() {
 		loadTestEcore(MY_ECORE);
-		edelta.modelMigration(migrator -> {
+		edelta.modelMigration(_ -> {
 			// this should not be called
 			fail("should not come here");
 		});
@@ -396,7 +396,7 @@ public class EdeltaTest {
 		var other = new TestableEdelta(new EdeltaModelMigrator(new EdeltaModelManager()));
 		edelta = new TestableEdelta(other);
 		loadTestEcore(MY_ECORE);
-		edelta.modelMigration(migrator -> {
+		edelta.modelMigration(_ -> {
 			throw new IllegalArgumentException("expected");
 		});
 	}

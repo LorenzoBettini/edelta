@@ -778,7 +778,7 @@ public class EdeltaModelMigrator {
 	 */
 	public AttributeTransformer multiplicityAwareTranformer(EAttribute attribute,
 			UnaryOperator<Object> transformer) {
-		return (feature, oldObj, oldValue) ->
+		return (_, _, oldValue) ->
 			// if we come here the old attribute was set
 			EdeltaEcoreUtil.unwrapCollection(
 				// use the upper bound of the destination attribute, since it might
