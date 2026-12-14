@@ -183,25 +183,10 @@ env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE GDK_BACKEND=x11 \
   -Dtycho.localArtifacts=ignore -Djgit.dirtyWorkingTree=ignore
 ```
 
-The packaged-product SWTBot tests need a real window manager and should not
-use the bare `xvfb-run` arrangement above. A normal desktop session is one
-option. A nested X server such as Xephyr is another, **provided a window
-manager is running on that display**. For example, on Linux:
-
-```sh
-Xephyr -screen 1024x768 :50 &
-# Start an available window manager on DISPLAY=:50 before SWTBot.
-env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE GDK_BACKEND=x11 \
-  DISPLAY=:50 ./mvnw ...
-# Stop the nested display/window manager after testing.
-```
-
-`-Ptest-ide` materializes the product and runs the packaged-product tests; it
-normally requires a full reactor so the product archive exists.
-`local-swtbot-test` is a different, local harness mode.
-
-Picto also needs the native SWT browser runtime. On Ubuntu this includes
-`libwebkit2gtk-4.1-0`; a virtual display does not supply WebKitGTK.
+Packaged-product SWTBot needs a display with a window manager. The
+[SWTBot guide](docs/running-swtbot-tests.md) shows how to build and test the
+product from a desktop session, in a hidden Xvfb display with Openbox, or in a
+visible Xephyr window on Linux.
 
 ### Inspecting test results
 
@@ -310,9 +295,15 @@ previous report; retain copies when comparing multiple modules.
 
 ## Full integration and release verification
 
-Broader verification is relevant for CI, release preparation, changes to
-product packaging, or significant integration milestones. It is not the
-default for every production change.
+Run the packaged-product SWTBot suite for Java baseline changes, Eclipse
+target-platform or Xtext upgrades, and changes to product packaging or
+startup configuration. These changes can affect installation, plug-in
+activation, and workbench behavior in the shipped IDE. Record product
+materialization and SWTBot execution separately. If the suite is blocked,
+record the missing prerequisite or failure.
+
+Use the full CI-equivalent build when release preparation or a broader
+integration change calls for it.
 
 The aggregate JaCoCo module, `edelta.tests.report`, has explicit dependencies
 on numerous test suites, including SWTBot. The `test-ide` profile also
