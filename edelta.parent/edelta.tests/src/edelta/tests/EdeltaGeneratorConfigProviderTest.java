@@ -21,9 +21,9 @@ class EdeltaGeneratorConfigProviderTest {
 	private EdeltaGeneratorConfigProvider generatorConfigProvider;
 
 	@Test
-	void testGetReturnsJava21() {
+	void testGetReturnsJava25() {
 		final var context = EcoreFactory.eINSTANCE.createEClass();
 		final var config = generatorConfigProvider.get(context);
-		assertEquals(JavaVersion.JAVA21, config.getJavaSourceVersion());
+		assertEquals(JavaVersion.JAVA25, config.getJavaSourceVersion());
 	}
 }

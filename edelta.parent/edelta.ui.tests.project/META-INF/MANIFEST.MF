@@ -7,4 +7,4 @@ Bundle-Version: 3.13.0.qualifier
 Bundle-SymbolicName: edelta.ui.tests.project; singleton:=true
 Bundle-ActivationPolicy: lazy
 Require-Bundle: edelta.lib
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25

@@ -7,7 +7,7 @@ submitting changes.
 
 Commands below run from the repository root. Most Maven modules are under
 `edelta.parent/`; there is no `pom.xml` at the repository root. The Maven
-wrapper is `./mvnw`, and the build uses Java 21.
+wrapper is `./mvnw`, and the build uses Java 25.
 
 ## Repository layout
 
@@ -55,7 +55,7 @@ configuration.
 - Java and Xtend sources use tabs, UTF-8, and no trailing whitespace. Lines of
   about 100 characters or fewer are preferred where practical. XML and workflow
   files retain their surrounding formatting; unrelated reformatting is avoided.
-- The source baseline is Java 21. `var` is useful when the inferred type is
+- The source baseline is Java 25. `var` is useful when the inferred type is
   obvious; `final` can improve clarity for parameters and local variables.
 - New classes include `@author Lorenzo Bettini` in their Javadoc. Public and
   protected methods, and nontrivial lifecycle behavior, have appropriate
@@ -168,7 +168,7 @@ normally need no Maven build.
 
 Parallel Maven builds sharing a Maven/p2 cache can interfere with each other
 because Tycho locks cached artifacts. The usual Maven wrapper version in the
-current repository is 3.9.9; the POMs and CI use Java 21.
+current repository is 3.9.9; the POMs and CI use Java 25.
 
 ### Running Eclipse UI tests
 
