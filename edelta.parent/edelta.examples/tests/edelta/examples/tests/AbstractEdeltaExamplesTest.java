@@ -2,10 +2,13 @@ package edelta.examples.tests;
 
 import static edelta.testutils.EdeltaTestUtils.assertFilesAreEquals;
 import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
 import java.util.Collection;
 
+import org.eclipse.emf.common.util.Diagnostic;
+import org.eclipse.emf.ecore.util.Diagnostician;
 import org.junit.BeforeClass;
 import org.junit.jupiter.api.BeforeAll;
 
@@ -56,6 +59,21 @@ public abstract class AbstractEdeltaExamplesTest {
 		} catch (IOException e) {
 			e.printStackTrace();
 			fail(e.getClass().getName() + ": " + e.getMessage());
+		}
+	}
+
+	protected void assertValid(EdeltaEngine engine) {
+		var manager = engine.getEvolvingModelManager();
+
+		for (var resource : manager.getModelResources()) {
+			for (var root : resource.getContents()) {
+				var diagnostic = Diagnostician.INSTANCE.validate(root);
+				assertEquals(
+					Diagnostic.OK,
+					diagnostic.getSeverity(),
+					"Validation failed for " + root + " in resource " + resource.getURI() + ": "
+					+ diagnostic.toString());
+			}
 		}
 	}
 

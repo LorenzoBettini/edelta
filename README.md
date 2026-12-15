@@ -10,8 +10,9 @@ An Xtext DSL for EMF metamodels refactoring and migration
 
 ### Requirements
 
-The current development version uses Xtext 2.44.0, MWE2 2.27.0, and Eclipse
-2026-09, built with the released `xtext-tycho-parent` 0.26.0 (Tycho 5.0.4).
+The current development version requires Java 25 and uses Xtext 2.45.0,
+MWE2 2.28.0, and Eclipse 2026-12. The build uses the released
+`xtext-tycho-parent` 0.27.0 (Tycho 5.0.4).
 Jupiter tests use JUnit 6 to match Xtext's testing bundles.
 
 The mixed JUnit 4/Jupiter projects (`edelta.tests`, `edelta.lib.tests`,

@@ -121,7 +121,7 @@ public class EdeltaDerivedStateHelper {
 		return getOrInstallAdapter(edeltaEcoreReference.eResource())
 				.getEcoreReferenceStateMap()
 				.computeIfAbsent(edeltaEcoreReference,
-						e -> new EdeltaEcoreReferenceState());
+						_ -> new EdeltaEcoreReferenceState());
 	}
 
 	public EdeltaEcoreReferenceExpressionState getEcoreReferenceExpressionState(
@@ -129,7 +129,7 @@ public class EdeltaDerivedStateHelper {
 		return getOrInstallAdapter(edeltaEcoreReferenceExpression.eResource())
 				.getEcoreReferenceExpressionStateMap()
 				.computeIfAbsent(edeltaEcoreReferenceExpression,
-						e -> new EdeltaEcoreReferenceExpressionState());
+						_ -> new EdeltaEcoreReferenceExpressionState());
 	}
 
 	public EdeltaENamedElementXExpressionMap getEnamedElementXExpressionMap(Resource resource) {

@@ -275,7 +275,7 @@ public class EdeltaVersionMigrator {
 					.forEach(versionMigration -> {
 						var data = migrationDatas
 							.computeIfAbsent(versionMigration,
-								x -> new MigrationData(new HashSet<>(), new ArrayList<>()));
+								_ -> new MigrationData(new HashSet<>(), new ArrayList<>()));
 						data.ecores.add(ePackage);
 						data.models.add(resource);
 					});
@@ -294,7 +294,7 @@ public class EdeltaVersionMigrator {
 				modelPaths.forEach(e -> LOG.info("Model requiring migration: " + e));
 
 				// We assume EPackages have been loaded and registered by name and nsURI
-				toApply.setOriginalModelManager(modelManager);
+				toApply.setSourceModelManager(modelManager);
 				toApply.execute();
 
 				// note that we never save the evolved ecores: only the models
@@ -330,7 +330,7 @@ public class EdeltaVersionMigrator {
 				.collect(
 					Collectors.toMap(Resource::getURI, // key mapper: use URI as key
 						r -> r, // value mapper: resource itself
-						(r1, r2) -> r2, // merge function: keep latest in case of duplicates
+						(_, r2) -> r2, // merge function: keep latest in case of duplicates
 						LinkedHashMap::new // preserve order if needed
 				)).values();
 	}

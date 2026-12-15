@@ -144,7 +144,7 @@ public class EdeltaOutlineWithEditorLinker extends OutlineWithEditorLinker {
 	private IRegion lineAt(int offset) {
 		try {
 			return textViewer.getDocument().getLineInformationOfOffset(offset);
-		} catch (BadLocationException e) {
+		} catch (BadLocationException _) {
 			return new Region(0, 0);
 		}
 	}

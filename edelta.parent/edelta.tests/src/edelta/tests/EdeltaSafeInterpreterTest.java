@@ -122,7 +122,7 @@ public class EdeltaSafeInterpreterTest extends EdeltaAbstractTest {
 				op(addNewEClass("NewClass"))
 			}
 			"""),
-			it -> {
+			_ -> {
 				// never gets here
 			});
 	}
@@ -146,7 +146,7 @@ public class EdeltaSafeInterpreterTest extends EdeltaAbstractTest {
 				]
 			}
 			"""),
-			it -> {
+			_ -> {
 				// never gets here
 			});
 	}
@@ -170,7 +170,7 @@ public class EdeltaSafeInterpreterTest extends EdeltaAbstractTest {
 				]
 			}
 			"""),
-			it -> {
+			_ -> {
 				// never gets here
 			});
 	}

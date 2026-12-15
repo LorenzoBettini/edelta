@@ -53,7 +53,7 @@ public class EdeltaInterpreterHelper {
 			return (EdeltaRuntime) javaType.getConstructor(EdeltaRuntime.class)
 						.newInstance(other);
 		} catch (InstantiationException | IllegalAccessException | IllegalArgumentException | InvocationTargetException
-				| NoSuchMethodException | SecurityException e) {
+				| NoSuchMethodException | SecurityException _) {
 			return defaultInstance;
 		}
 	}

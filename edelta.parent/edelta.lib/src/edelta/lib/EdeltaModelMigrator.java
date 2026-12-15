@@ -162,7 +162,7 @@ public class EdeltaModelMigrator implements AutoCloseable {
 		}
 	}
 
-	private EdeltaModelManager originalModelManager;
+	private EdeltaModelManager sourceModelManager;
 	private final EdeltaModelManager evolvingModelManager;
 	private Map<EObject, EObject> mapOfCopiedEcores;
 	private EdeltaModelCopier modelCopier;
@@ -243,10 +243,10 @@ public class EdeltaModelMigrator implements AutoCloseable {
 			extends UnaryOperator<EObject> {
 	}
 
-	public EdeltaModelMigrator(EdeltaModelManager originalModelManager) {
-		this.originalModelManager = originalModelManager;
+	public EdeltaModelMigrator(EdeltaModelManager sourceModelManager) {
+		this.sourceModelManager = sourceModelManager;
 		this.evolvingModelManager = new EdeltaModelManager();
-		this.mapOfCopiedEcores = evolvingModelManager.copyEcores(originalModelManager);
+		this.mapOfCopiedEcores = evolvingModelManager.copyEcores(sourceModelManager);
 		this.modelCopier = new EdeltaModelCopier(
 				mapOfCopiedEcores);
 		guardSources();
@@ -260,19 +260,19 @@ public class EdeltaModelMigrator implements AutoCloseable {
 	 * copies Ecore nor moves the borrowed resources; their owner must keep the
 	 * packages attached to resources while migration runs.
 	 *
-	 * @param originalModelManager manager containing the original Ecore and models
+	 * @param sourceModelManager manager containing the original Ecore and models
 	 * @param evolvingModelManager manager borrowing the already copied packages
 	 * @param originalToEvolved map from original to copied Ecore elements
 	 * @throws IllegalArgumentException if a package mapping is missing or unregistered
 	 */
-	public EdeltaModelMigrator(EdeltaModelManager originalModelManager,
+	public EdeltaModelMigrator(EdeltaModelManager sourceModelManager,
 			EdeltaModelManager evolvingModelManager, Map<EObject, EObject> originalToEvolved) {
-		this.originalModelManager = Objects.requireNonNull(originalModelManager);
+		this.sourceModelManager = Objects.requireNonNull(sourceModelManager);
 		this.evolvingModelManager = Objects.requireNonNull(evolvingModelManager);
 		this.mapOfCopiedEcores = Map.copyOf(Objects.requireNonNull(originalToEvolved));
 		var borrowedResources = evolvingModelManager.getEcoreResources();
 		for (var originalPackage : EdeltaResourceUtils.getEPackagesStream(
-				originalModelManager.getEcoreResources()).toList()) {
+				sourceModelManager.getEcoreResources()).toList()) {
 			var evolvedPackage = mapOfCopiedEcores.get(originalPackage);
 			if (!(evolvedPackage instanceof EPackage) || evolvedPackage.eResource() == null
 					|| !borrowedResources.contains(evolvedPackage.eResource())
@@ -286,7 +286,7 @@ public class EdeltaModelMigrator implements AutoCloseable {
 	}
 
 	private void guardSources() {
-		sourceModelGuard.watch(originalModelManager.getModelResources());
+		sourceModelGuard.watch(sourceModelManager.getModelResources());
 		evolvingModelManager.setBeforeSave(sourceModelGuard::check);
 	}
 
@@ -334,7 +334,7 @@ public class EdeltaModelMigrator implements AutoCloseable {
 	 * root in each model resource and the original resource order.
 	 */
 	public void copyModels() {
-		copyModels(modelCopier, originalModelManager, evolvingModelManager, false);
+		copyModels(modelCopier, sourceModelManager, evolvingModelManager, false);
 		close();
 	}
 
@@ -381,7 +381,7 @@ public class EdeltaModelMigrator implements AutoCloseable {
 		var observed = migrationObserver != null;
 		if (observed) stagedCopyDepth++;
 		try {
-			var stage = copyModels(modelCopier, originalModelManager, evolvingModelManager, true);
+			var stage = copyModels(modelCopier, sourceModelManager, evolvingModelManager, true);
 			if (postCopy != null)
 				postCopy.run();
 			checkSourceModel();
@@ -723,7 +723,7 @@ public class EdeltaModelMigrator implements AutoCloseable {
 		// the original model manager is updated with the copies we have just created
 		// The old source is no longer used; the complete backup is the next source.
 		sourceModelGuard.watch(backup.getModelResources());
-		originalModelManager = backup;
+		sourceModelManager = backup;
 
 		// we must set the SettingDelegate to null
 		// to force its recreation, so that it takes into
@@ -967,7 +967,7 @@ public class EdeltaModelMigrator implements AutoCloseable {
 	 */
 	public AttributeTransformer multiplicityAwareTranformer(EAttribute attribute,
 			UnaryOperator<Object> transformer) {
-		return (feature, oldObj, oldValue) ->
+		return (_, _, oldValue) ->
 			// if we come here the old attribute was set
 			EdeltaEcoreUtil.unwrapCollection(
 				// use the upper bound of the destination attribute, since it might

@@ -259,7 +259,7 @@ public class EdeltaModelManagerTest {
 		assertNotNull(ePackage);
 		var anotherModelManager = new EdeltaModelManager();
 		anotherModelManager.loadEPackage(ePackage);
-		// the EPackage is still present in the original model manager
+		// the EPackage is still present in the source model manager
 		ePackage = modelManager.getEPackage(MYPACKAGE);
 		assertNotNull(ePackage);
 		// and in the other model manager

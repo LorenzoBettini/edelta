@@ -18,7 +18,7 @@ public class EdeltaMigrationCompilerTest extends EdeltaAbstractCompilerTest {
 
 	@Before
 	public void setup() {
-		compilationTestHelper.setJavaVersion(JavaVersion.JAVA17);
+		compilationTestHelper.setJavaVersion(JavaVersion.JAVA25);
 	}
 
 	@Test

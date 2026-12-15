@@ -961,7 +961,7 @@ public class EdeltaStandardLibraryTest {
 					modelMigration(migrator -> {
 						migrator.createInstanceRule(
 							migrator.isRelatedTo(myRoot),
-							oldObj ->
+							_ ->
 								EdeltaEcoreUtil.createInstance(myRoot, o -> {
 									o.eSet(copied, "default value");
 								})
@@ -992,7 +992,7 @@ public class EdeltaStandardLibraryTest {
 					stdLib.changeType(attribute, EINT, val -> {
 						try {
 							return Integer.parseInt(val.toString());
-						} catch (NumberFormatException e) {
+						} catch (NumberFormatException _) {
 							return -1;
 						}
 					});
@@ -1027,7 +1027,7 @@ public class EdeltaStandardLibraryTest {
 					stdLib.changeType(attribute, EINT, val -> {
 						try {
 							return Integer.parseInt(val.toString());
-						} catch (NumberFormatException e) {
+						} catch (NumberFormatException _) {
 							return -1;
 						}
 					});
@@ -1250,7 +1250,7 @@ public class EdeltaStandardLibraryTest {
 							// like nameElementFeature
 
 							var newReferredObject = referredMap.computeIfAbsent(oldReferredObject,
-								oldReferred -> {
+								_ -> {
 								// ... avoiding duplicates like in this case
 								// where references are meant to be shared
 

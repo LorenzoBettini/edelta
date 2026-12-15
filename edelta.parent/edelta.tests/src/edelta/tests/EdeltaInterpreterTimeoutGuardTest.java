@@ -22,7 +22,7 @@ public class EdeltaInterpreterTimeoutGuardTest {
 
 	@Test
 	public void testZeroDisablesTimeout() throws InterruptedException {
-		try (var guard = new EdeltaInterpreterTimeoutGuard(0)) {
+		try (var _ = new EdeltaInterpreterTimeoutGuard(0)) {
 			assertThat(new CountDownLatch(1).await(50, TimeUnit.MILLISECONDS)).isFalse();
 		}
 		assertThat(Thread.currentThread().isInterrupted()).isFalse();
@@ -30,7 +30,7 @@ public class EdeltaInterpreterTimeoutGuardTest {
 
 	@Test
 	public void testTimeoutInterruptsBlockingCode() {
-		try (var guard = new EdeltaInterpreterTimeoutGuard(10)) {
+		try (var _ = new EdeltaInterpreterTimeoutGuard(10)) {
 			assertThatThrownBy(() -> new CountDownLatch(1).await(30, TimeUnit.SECONDS))
 				.isInstanceOf(InterruptedException.class);
 		}
@@ -70,7 +70,7 @@ public class EdeltaInterpreterTimeoutGuardTest {
 
 	@Test
 	public void testPreservesExternalInterruptWhenThereWasNoTimeout() {
-		try (var guard = new EdeltaInterpreterTimeoutGuard(30000)) {
+		try (var _ = new EdeltaInterpreterTimeoutGuard(30000)) {
 			Thread.currentThread().interrupt();
 		}
 		assertThat(Thread.currentThread().isInterrupted()).isTrue();

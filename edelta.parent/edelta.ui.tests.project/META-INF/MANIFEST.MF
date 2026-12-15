@@ -8,4 +8,4 @@ Bundle-SymbolicName: edelta.ui.tests.project; singleton:=true
 Bundle-ActivationPolicy: lazy
 Require-Bundle: edelta.lib,
  edelta.refactorings.lib
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25

@@ -64,7 +64,7 @@ public class EdeltaPromptHelper {
 					showError("Not a valid choice: " + chosen);
 				else
 					return selectedNum - 1;
-			} catch (NumberFormatException e) {
+			} catch (NumberFormatException _) {
 				showError("Not a valid number: " + chosen);
 			}
 		}

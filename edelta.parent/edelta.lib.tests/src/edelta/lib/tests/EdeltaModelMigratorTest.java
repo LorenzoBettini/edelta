@@ -71,13 +71,11 @@ class EdeltaModelMigratorTest {
 	private static final String EXPECTATIONS = "../edelta.testdata/expectations/";
 
 	/**
-	 * This stores the original ecores and models, and it's initially shared with
-	 * the model migrator; howver, during the evolution the migrator will update its
-	 * version of the original model manager, so in the tests, after the first model
-	 * migration, this model manager should NOT be used anymore in the tests, since
-	 * it refers to stale elements.
+	 * This stores the initial Ecores and models shared with the model migrator.
+	 * The migrator replaces its source model manager after migration. Use this
+	 * manager only before the first migration because it then refers to stale elements.
 	 */
-	EdeltaModelManager originalModelManager;
+	EdeltaModelManager sourceModelManager;
 
 	/**
 	 * This is always the most recent model manager, which is meant to be used for
@@ -94,7 +92,7 @@ class EdeltaModelMigratorTest {
 
 	@BeforeEach
 	void setup() {
-		originalModelManager = new EdeltaModelManager();
+		sourceModelManager = new EdeltaModelManager();
 		evolvingModelManager = new EdeltaModelManager();
 	}
 
@@ -106,17 +104,17 @@ class EdeltaModelMigratorTest {
 		basedir = TESTDATA + subdir;
 		ecoreFiles.forEach(this::loadEcoreFile);
 		modelFiles.forEach(this::loadModelFile);
-		var modelMigrator = new EdeltaModelMigrator(originalModelManager);
+		var modelMigrator = new EdeltaModelMigrator(sourceModelManager);
 		evolvingModelManager = modelMigrator.getEvolvingModelManager();
 		return modelMigrator;
 	}
 
 	private void loadEcoreFile(String fileName) {
-		originalModelManager.loadEcoreFile(basedir + fileName);
+		sourceModelManager.loadEcoreFile(basedir + fileName);
 	}
 
 	private void loadModelFile(String fileName) {
-		originalModelManager.loadModelFile(basedir + fileName);
+		sourceModelManager.loadModelFile(basedir + fileName);
 	}
 
 	/** Registers independent copies in plain sandbox resources without moving them. */
@@ -124,10 +122,10 @@ class EdeltaModelMigratorTest {
 			Collection<String> ecoreFiles, Collection<String> modelFiles,
 			List<EPackage> borrowedPackages, ResourceSetImpl sandbox) {
 		basedir = TESTDATA + subdir;
-		ecoreFiles.forEach(name -> originalModelManager.loadEcoreFile(basedir + name));
-		modelFiles.forEach(name -> originalModelManager.loadModelFile(basedir + name));
+		ecoreFiles.forEach(name -> sourceModelManager.loadEcoreFile(basedir + name));
+		modelFiles.forEach(name -> sourceModelManager.loadModelFile(basedir + name));
 		var copier = new Copier();
-		for (var resource : originalModelManager.getEcoreResources()) {
+		for (var resource : sourceModelManager.getEcoreResources()) {
 			var copy = (EPackage) copier.copy(resource.getContents().getFirst());
 			var sandboxResource = new ResourceImpl();
 			sandbox.getResources().add(sandboxResource);
@@ -136,7 +134,7 @@ class EdeltaModelMigratorTest {
 			evolvingModelManager.loadEPackage(copy);
 		}
 		copier.copyReferences();
-		return new EdeltaModelMigrator(originalModelManager, evolvingModelManager, copier);
+		return new EdeltaModelMigrator(sourceModelManager, evolvingModelManager, copier);
 	}
 
 	@Test
@@ -145,8 +143,8 @@ class EdeltaModelMigratorTest {
 		try {
 			var ecorePath = Files.copy(Path.of(TESTDATA, "simpleTestData", "My.ecore"),
 				tempDir.resolve("My.ecore"));
-			originalModelManager.loadEcoreFile(ecorePath.toString());
-			var originalPackage = originalModelManager.getEPackage("mypackage");
+			sourceModelManager.loadEcoreFile(ecorePath.toString());
+			var originalPackage = sourceModelManager.getEPackage("mypackage");
 			var multipleRoots = tempDir.resolve("MultipleRoots.xmi");
 			writeMultipleRootModel(multipleRoots, originalPackage);
 			var emptyResource = tempDir.resolve("Empty.xmi");
@@ -154,10 +152,10 @@ class EdeltaModelMigratorTest {
 				<?xml version="1.0" encoding="UTF-8"?>
 				<xmi:XMI xmlns:xmi="http://www.omg.org/XMI"/>
 				""");
-			originalModelManager.loadModelFile(multipleRoots.toString());
-			originalModelManager.loadModelFile(emptyResource.toString());
+			sourceModelManager.loadModelFile(multipleRoots.toString());
+			sourceModelManager.loadModelFile(emptyResource.toString());
 
-			try (var migrator = new EdeltaModelMigrator(originalModelManager)) {
+			try (var migrator = new EdeltaModelMigrator(sourceModelManager)) {
 				evolvingModelManager = migrator.getEvolvingModelManager();
 				migrator.copyModels();
 
@@ -355,7 +353,7 @@ class EdeltaModelMigratorTest {
 		assertThat(seenFeatures).isNotEmpty();
 		assertThat(transformed).isEmpty();
 
-		originalModelManager = new EdeltaModelManager();
+		sourceModelManager = new EdeltaModelManager();
 		var emptyMigrator = setupMigrator("simpleTestData/", of("My.ecore"), of());
 		var emptyCallbacks = new ArrayList<String>();
 		var emptyPredicates = new ArrayList<EAttribute>();
@@ -375,7 +373,7 @@ class EdeltaModelMigratorTest {
 		var migrator = setupMigrator("toUpperCaseStringAttributes/", of("My.ecore"),
 			of("MyClass.xmi", "MyClass2.xmi", "MyClass3.xmi"));
 		var target = getAttribute(evolvingModelManager, "mypackage", "MyClass", "myAttribute");
-		var originalThird = originalModelManager.getModelResources().stream()
+		var originalThird = sourceModelManager.getModelResources().stream()
 			.filter(r -> r.getURI().lastSegment().equals("MyClass3.xmi"))
 			.findFirst().orElseThrow().getContents().getFirst();
 		assertThat(originalThird.eIsSet(migrator.getOriginal(target))).isFalse();
@@ -404,10 +402,10 @@ class EdeltaModelMigratorTest {
 		basedir = TESTDATA + "toUpperCaseStringAttributes/";
 		loadEcoreFile("My.ecore");
 		loadModelFile("MyClass3.xmi");
-		var original = originalModelManager.getModelResources().iterator().next()
+		var original = sourceModelManager.getModelResources().iterator().next()
 			.getContents().getFirst();
 		original.eSet(original.eClass().getEStructuralFeature("myAttribute"), "");
-		try (var migrator = new EdeltaModelMigrator(originalModelManager)) {
+		try (var migrator = new EdeltaModelMigrator(sourceModelManager)) {
 			evolvingModelManager = migrator.getEvolvingModelManager();
 			var target = getAttribute(evolvingModelManager, "mypackage", "MyClass", "myAttribute");
 			var values = new ArrayList<Object>();
@@ -482,40 +480,40 @@ class EdeltaModelMigratorTest {
 
 	@Test
 	void testBorrowedEcoreMustBeRegistered() {
-		originalModelManager.loadEcoreFile(TESTDATA + "simpleTestData/My.ecore");
+		sourceModelManager.loadEcoreFile(TESTDATA + "simpleTestData/My.ecore");
 		var copier = new Copier();
-		copier.copy(originalModelManager.getEPackage("mypackage"));
+		copier.copy(sourceModelManager.getEPackage("mypackage"));
 		assertThatThrownBy(() -> new EdeltaModelMigrator(
-			originalModelManager, evolvingModelManager, copier))
+			sourceModelManager, evolvingModelManager, copier))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test
 	void testBorrowedEcoreRegistrationValidation() {
-		originalModelManager.loadEcoreFile(TESTDATA + "simpleTestData/My.ecore");
-		var original = originalModelManager.getEPackage("mypackage");
+		sourceModelManager.loadEcoreFile(TESTDATA + "simpleTestData/My.ecore");
+		var original = sourceModelManager.getEPackage("mypackage");
 		Map<EObject, EObject> invalidMapping =
 			Map.of(original, original.getEClassifier("MyClass"));
-		assertThatThrownBy(() -> new EdeltaModelMigrator(originalModelManager,
+		assertThatThrownBy(() -> new EdeltaModelMigrator(sourceModelManager,
 			evolvingModelManager, invalidMapping))
 			.isInstanceOf(IllegalArgumentException.class);
 		var copied = EcoreFactory.eINSTANCE.createEPackage();
 		Map<EObject, EObject> mapping = Map.of(original, copied);
-		assertThatThrownBy(() -> new EdeltaModelMigrator(originalModelManager,
+		assertThatThrownBy(() -> new EdeltaModelMigrator(sourceModelManager,
 			evolvingModelManager, mapping))
 			.isInstanceOf(IllegalArgumentException.class);
 
 		var resource = new ResourceImpl();
 		new ResourceSetImpl().getResources().add(resource);
 		resource.getContents().add(copied);
-		assertThatThrownBy(() -> new EdeltaModelMigrator(originalModelManager,
+		assertThatThrownBy(() -> new EdeltaModelMigrator(sourceModelManager,
 			evolvingModelManager, mapping))
 			.isInstanceOf(IllegalArgumentException.class);
 
 		var other = EcoreFactory.eINSTANCE.createEPackage();
 		resource.getContents().add(0, other);
 		evolvingModelManager.loadEPackage(copied);
-		assertThatThrownBy(() -> new EdeltaModelMigrator(originalModelManager,
+		assertThatThrownBy(() -> new EdeltaModelMigrator(sourceModelManager,
 			evolvingModelManager, mapping))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
@@ -1466,13 +1464,13 @@ class EdeltaModelMigratorTest {
 		modelMigrator.transformAttributeValueRule(
 			a ->
 				modelMigrator.isRelatedTo(a, attribute),
-			(feature, o, oldValue) -> EdeltaEcoreUtil.unwrapCollection( // if we come here the old attribute was set
+			(feature, _, oldValue) -> EdeltaEcoreUtil.unwrapCollection( // if we come here the old attribute was set
 				EdeltaEcoreUtil.wrapAsCollection(oldValue, -1)
 					.stream()
 					.map(val -> {
 						try {
 							return Integer.parseInt(val.toString());
-						} catch (NumberFormatException e) {
+						} catch (NumberFormatException _) {
 							return -1;
 						}
 					})
@@ -1507,7 +1505,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1540,7 +1538,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1583,7 +1581,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1618,7 +1616,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1655,7 +1653,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1690,7 +1688,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1762,7 +1760,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1795,7 +1793,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1828,7 +1826,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1863,7 +1861,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1900,7 +1898,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1935,7 +1933,7 @@ class EdeltaModelMigratorTest {
 			val -> {
 				try {
 					return Integer.parseInt(val.toString());
-				} catch (NumberFormatException e) {
+				} catch (NumberFormatException _) {
 					return -1;
 				}
 			}
@@ -1968,7 +1966,7 @@ class EdeltaModelMigratorTest {
 		// custom migration rule
 		modelMigrator.transformAttributeValueRule(
 			modelMigrator.isRelatedTo(attribute),
-			(feature, oldObj, oldValue) -> {
+			(_, oldObj, _) -> {
 				var eClass = oldObj.eClass();
 				return Integer.parseInt(
 					oldObj.eGet(eClass.getEStructuralFeature(attributeName)).toString());
@@ -2001,7 +1999,7 @@ class EdeltaModelMigratorTest {
 		// custom migration rule
 		modelMigrator.transformAttributeValueRule(
 				modelMigrator.isRelatedTo(attribute),
-			(feature, o, oldValue) -> {
+			(_, o, _) -> {
 				// o is the old object,
 				// so we must use the original feature to retrieve the value to copy
 				// that is, don't use attribute, which is the one of the new package
@@ -2030,7 +2028,7 @@ class EdeltaModelMigratorTest {
 			of("MyClass.xmi")
 		);
 
-		var origClass = getEClass(originalModelManager, "mypackage", "MyClass");
+		var origClass = getEClass(sourceModelManager, "mypackage", "MyClass");
 		assertNotNull(origClass);
 		var migratedClass = getEClass(evolvingModelManager, "mypackage", "MyClass");
 		assertNotNull(migratedClass);
@@ -2039,14 +2037,14 @@ class EdeltaModelMigratorTest {
 
 		var notAnEObject = "test".toUpperCase();
 		assertSame(notAnEObject, modelMigrator.getMigrated(notAnEObject));
-		Object originalModel = originalModelManager.getModelResources().iterator().next()
+		Object originalModel = sourceModelManager.getModelResources().iterator().next()
 			.getContents().getFirst();
 		assertSame(modelMigrator.getMigrated((EObject) originalModel),
 			modelMigrator.getMigrated(originalModel));
 
-		var origfeature1 = getAttribute(originalModelManager,
+		var origfeature1 = getAttribute(sourceModelManager,
 				"mypackage", "MyClass", "myClassStringAttribute");
-		var origfeature2 = getFeature(originalModelManager,
+		var origfeature2 = getFeature(sourceModelManager,
 				"mypackage", "MyRoot", "myReferences");
 
 		var feature1 = getAttribute(evolvingModelManager,
@@ -2451,9 +2449,9 @@ class EdeltaModelMigratorTest {
 		var myOtherAttribute = getAttribute(evolvingModelManager,
 				"mypackage", "MyClass", "myOtherAttribute");
 
-		var myAttributeOriginal = getAttribute(originalModelManager,
+		var myAttributeOriginal = getAttribute(sourceModelManager,
 				"mypackage", "MyClass", "myAttribute");
-		var root = originalModelManager
+		var root = sourceModelManager
 				.getModelResources().iterator().next().getContents().get(0);
 		assertEquals("MyRoot", root.eClass().getName());
 		var myClassO1 = root.eContents().get(0);
@@ -2520,7 +2518,7 @@ class EdeltaModelMigratorTest {
 		var myOtherAttribute = getAttribute(evolvingModelManager,
 				"mypackage", "MyClass", "myOtherAttribute");
 
-		var root = originalModelManager
+		var root = sourceModelManager
 				.getModelResources().iterator().next().getContents().get(0);
 		assertEquals("MyRoot", root.eClass().getName());
 		var myClassO1 = root.eContents().get(0);
@@ -2530,7 +2528,7 @@ class EdeltaModelMigratorTest {
 		modelMigrator.transformAttributeValueRule(
 			a ->
 				a.getEAttributeType() == EcorePackage.eINSTANCE.getEString(),
-			(feature, oldObj, oldValue) -> {
+			(feature, _, oldValue) -> {
 				// we make sure we also turn the other object value uppercase
 				// this way we know that this copier is being used.
 				var value = myClassO1.eGet(feature);
@@ -2587,11 +2585,11 @@ class EdeltaModelMigratorTest {
 		var myOtherAttribute = getAttribute(evolvingModelManager,
 				"mypackage", "MyClass", "myOtherAttribute");
 
-		var myAttributeOriginal = getAttribute(originalModelManager,
+		var myAttributeOriginal = getAttribute(sourceModelManager,
 				"mypackage", "MyClass", "myAttribute");
-		var myOtherAttributeOriginal = getAttribute(originalModelManager,
+		var myOtherAttributeOriginal = getAttribute(sourceModelManager,
 				"mypackage", "MyClass", "myOtherAttribute");
-		var root = originalModelManager
+		var root = sourceModelManager
 				.getModelResources().iterator().next().getContents().get(0);
 		assertEquals("MyRoot", root.eClass().getName());
 		var myClassO1 = root.eContents().get(0);
@@ -2667,7 +2665,7 @@ class EdeltaModelMigratorTest {
 			f -> // the feature must be originally associated with the
 				// attribute we've just removed
 				modelMigrator.wasRelatedTo(f, attribute),
-			(feature, oldObj, newObj) -> {
+			(_, oldObj, newObj) -> {
 				var migrated = modelMigrator.getMigrated(oldObj);
 				// if we don't use the same copier the objects will be different
 				assertSame(newObj, migrated);
@@ -2721,7 +2719,7 @@ class EdeltaModelMigratorTest {
 			f -> // the feature must be originally associated with the
 				// attribute we've just removed
 				modelMigrator.wasRelatedTo(f, reference),
-			(feature, oldObj, newObj) -> {
+			(feature, oldObj, _) -> {
 				// make sure the copy is correctly propagated when copying a collection
 				var oldValue = (Collection<?>) oldObj.eGet(feature);
 				var migrated = modelMigrator.getMigrated(oldValue);
@@ -3195,7 +3193,7 @@ class EdeltaModelMigratorTest {
 		// specify the converter using firstname and lastname original values
 		modelMigrator.transformAttributeValueRule(
 			modelMigrator.isRelatedTo(firstName),
-			(feature, o, oldValue) -> {
+			(feature, o, _) -> {
 				// o is the old object,
 				// so we must use the original feature to retrieve the value to copy
 				// that is, don't use attribute, which is the one of the new package
@@ -4805,7 +4803,7 @@ class EdeltaModelMigratorTest {
 				// it's responsibility of the caller to store the new
 				// object in a container...
 				var newReferredObject = referredMap.computeIfAbsent(oldReferredObject,
-					oldReferred -> {
+					_ -> {
 					// ... avoiding duplicates like in this case
 					// where references are meant to be shared
 
@@ -5216,7 +5214,7 @@ class EdeltaModelMigratorTest {
 		modelMigrator.transformAttributeValueRule(
 			a ->
 				modelMigrator.isRelatedTo(a, attribute),
-			(feature, oldObj, oldValue) ->
+			(_, _, oldValue) ->
 				// if we come here the old attribute was set
 				EdeltaEcoreUtil.unwrapCollection(
 					// use the upper bound of the destination attribute, since it might
@@ -5240,7 +5238,7 @@ class EdeltaModelMigratorTest {
 			f -> // the feature must be originally associated with the
 				// attribute we've just removed
 				modelMigrator.wasRelatedTo(f, attribute),
-			(feature, oldObj, newObj) -> copy);
+			(_, _, _) -> copy);
 		return copy;
 	}
 
@@ -5288,7 +5286,7 @@ class EdeltaModelMigratorTest {
 		// remember we must compare to the original metamodel element
 		modelMigrator.featureMigratorRule(
 			modelMigrator.wasRelatedTo(featureToPush),
-			(feature, oldObj, newObj) -> pushedDownFeatures.get(newObj.eClass())
+			(_, _, newObj) -> pushedDownFeatures.get(newObj.eClass())
 		);
 		return pushedDownFeatures.values();
 	}
@@ -5621,7 +5619,7 @@ class EdeltaModelMigratorTest {
 		if (valueMerger != null) {
 			modelMigrator.copyRule(
 				modelMigrator.wasRelatedTo(firstFeature),
-				(feature, oldObj, newObj) -> {
+				(_, oldObj, newObj) -> {
 					var originalFeatures = features.stream()
 							.map(modelMigrator::getOriginal);
 					var oldValues = originalFeatures
@@ -5657,7 +5655,7 @@ class EdeltaModelMigratorTest {
 		if (valueMerger != null) {
 			modelMigrator.copyRule(
 				modelMigrator.wasRelatedTo(firstFeature),
-				(feature, oldObj, newObj) -> {
+				(_, oldObj, newObj) -> {
 					var originalFeatures = features.stream()
 							.map(modelMigrator::getOriginal);
 					// for references we must get the copied EObject

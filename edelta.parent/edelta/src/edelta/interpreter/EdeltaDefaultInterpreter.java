@@ -276,7 +276,7 @@ public class EdeltaDefaultInterpreter extends XbaseInterpreter implements Edelta
 		configureContextForJavaThis(context);
 		// External Java code may block, so cancellation also needs an interrupt.
 		// Always close the guard before this thread resumes other work.
-		try (var timeoutGuard = createTimeoutGuard()) {
+		try (var _ = createTimeoutGuard()) {
 			final var result = evaluate(op.getBody(), context,
 					CancelIndicator.NullImpl);
 			if (result == null) {
@@ -338,7 +338,7 @@ public class EdeltaDefaultInterpreter extends XbaseInterpreter implements Edelta
 		updateListenerCurrentExpression(expression);
 		try {
 			return super.doEvaluate(expression, context, indicator);
-		} catch (IllegalArgumentException | IllegalStateException e) {
+		} catch (IllegalArgumentException | IllegalStateException _) {
 			/*
 			 * first make sure to interpret all ecoreref expressions so that we still
 			 * collect information about them this is required because in some expressions,
@@ -353,7 +353,7 @@ public class EdeltaDefaultInterpreter extends XbaseInterpreter implements Edelta
 				.forEach(ecoreRefExp -> {
 					try {
 						evaluateEcoreReferenceExpression(ecoreRefExp, context, indicator);
-					} catch (IllegalArgumentException | IllegalStateException e1) {
+					} catch (IllegalArgumentException | IllegalStateException _) {
 						// we might get exceptions also when trying to evaluating ecoreref
 						recordUnresolvedReference(ecoreRefExp);
 					}
@@ -567,7 +567,7 @@ public class EdeltaDefaultInterpreter extends XbaseInterpreter implements Edelta
 			// will share the same package manager (see creatThisObject) and
 			// the same issue representer.
 			return useAsFields.computeIfAbsent(useAs,
-				it -> edeltaInterpreterHelper.safeInstantiate(
+				_ -> edeltaInterpreterHelper.safeInstantiate(
 					getJavaReflectAccess(), useAs, thisObject));
 		}
 		return super.featureCallField(jvmField, receiver);

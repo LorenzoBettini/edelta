@@ -11,10 +11,10 @@ jobs:
 
     steps:
     - uses: actions/checkout@v7.0.1
-    - name: Set up JDK 21
+    - name: Set up JDK 25
       uses: actions/setup-java@v6.3.0
       with:
-        java-version: 21
+        java-version: 25
         distribution: temurin
         server-id: central # Value of the Maven central repository
         server-username: MAVEN_USERNAME # env variable for username in deploy
