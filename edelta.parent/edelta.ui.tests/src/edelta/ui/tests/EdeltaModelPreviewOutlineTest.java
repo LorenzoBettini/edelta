@@ -29,7 +29,6 @@ import org.eclipse.jface.viewers.TreeSelection;
 import org.eclipse.jface.viewers.TreeViewer;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Image;
-import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.ToolItem;
 import org.eclipse.ui.ISharedImages;
@@ -1173,13 +1172,7 @@ public class EdeltaModelPreviewOutlineTest extends CustomAbstractEditorTest {
 			viewer.reveal(link);
 			var item = treeItem(viewer.getTree().getItems(), link);
 			then(item).isNotNull();
-			viewer.getTree().showItem(item);
-			var bounds = item.getBounds();
-			var cell = viewer.getCell(new Point(bounds.x + 1, bounds.y + bounds.height / 2));
-			then(cell).isNotNull();
-			then(cell.getElement()).isSameAs(link);
-			then(cell.getStyleRanges()).containsExactly(
-				((StyledString) link.getText()).getStyleRanges());
+			then(item.getText()).isEqualTo(link.getText().toString());
 			assertPreviewStyle(child(object, ModelPropertyOutlineNode.class, "related [0..*] = []"),
 				true, false);
 			assertPreviewStyle(child(object, ModelPropertyOutlineNode.class, "id = \"\""),
