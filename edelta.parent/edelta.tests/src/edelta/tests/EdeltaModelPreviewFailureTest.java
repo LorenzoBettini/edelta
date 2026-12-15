@@ -15,6 +15,7 @@ import org.eclipse.xtext.resource.XtextResourceSet;
 import org.eclipse.xtext.diagnostics.Severity;
 import org.eclipse.xtext.testing.InjectWith;
 import org.eclipse.xtext.testing.XtextRunner;
+import org.eclipse.xtext.validation.Issue;
 import org.eclipse.xtext.workspace.FileProjectConfig;
 import org.eclipse.xtext.workspace.ProjectConfigAdapter;
 import org.eclipse.xtext.nodemodel.util.NodeModelUtils;
@@ -164,7 +165,7 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 	}
 
 	@Test
-	public void fatalValidationErrorEscapesTheInterpreter() throws Exception {
+	public void fatalValidationErrorEscapesTheInterpreter() {
 		assertThatThrownBy(() -> parse("fatal.xmi"))
 			.isInstanceOf(AssertionError.class).hasMessage("fatal validation error");
 	}
@@ -201,7 +202,7 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 	}
 
 	@Test
-	public void caughtFatalValidatorErrorStillStopsPublication() throws Exception {
+	public void caughtFatalValidatorErrorStillStopsPublication() {
 		assertThatThrownBy(() -> parse("caught-fatal.xmi"))
 			.isInstanceOf(AssertionError.class).hasMessage("fatal validation error");
 	}
@@ -254,7 +255,7 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 			assertThat(Thread.currentThread().isInterrupted()).isFalse();
 			assertThat(validationTestHelper.validate(program).stream()
 				.filter(issue -> EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION_TIMEOUT.equals(issue.getCode()))
-				.map(issue -> issue.getMessage()).toList())
+				.map(Issue::getMessage).toList())
 				.containsExactlyElementsOf(name.contains("timeout") ?
 					List.of("Timeout while validating the final model preview.") : List.of());
 			var resource = (DerivedStateAwareResource) program.eResource();
@@ -283,7 +284,7 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 	}
 
 	@Test
-	public void fatalErrorFromFinalValidationEscapesTheInterpreter() throws Exception {
+	public void fatalErrorFromFinalValidationEscapesTheInterpreter() {
 		assertThatThrownBy(() -> parse("final-fatal.xmi"))
 			.isInstanceOf(AssertionError.class).hasMessage("fatal validation error");
 	}

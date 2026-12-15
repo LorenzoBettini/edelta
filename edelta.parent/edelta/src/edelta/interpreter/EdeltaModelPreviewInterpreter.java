@@ -288,7 +288,7 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 				}
 			}
 			EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
-		} catch (CancellationException | OperationCanceledException cancelled) {
+		} catch (CancellationException | OperationCanceledException _) {
 			issues = null;
 		}
 		if (timeout.timedOut()) {
@@ -361,10 +361,10 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 				try {
 					EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
 					validateTargets(stage);
-				} catch (CancellationException | OperationCanceledException cancelled) {
+				} catch (CancellationException | OperationCanceledException _) {
 					// Finish the successful migration's bookkeeping before Xbase handles cancellation.
 					validationCancelled = true;
-				} catch (Error error) {
+				} catch (Error error) { // NOSONAR: we need to catch also Error
 					// Preserve the original error across Xbase's reflective invocation.
 					validationError = error;
 					throw error;
@@ -375,7 +375,7 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 				List<EdeltaModelPreview.Model> models;
 				try {
 					models = EdeltaModelPreview.associate(selection.selected(), stage.targets());
-				} catch (IllegalStateException mismatch) {
+				} catch (IllegalStateException _) {
 					recordUnavailable(Unavailable.RESOURCES);
 					return;
 				}
