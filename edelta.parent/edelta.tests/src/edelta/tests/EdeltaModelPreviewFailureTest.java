@@ -2,11 +2,15 @@ package edelta.tests;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static edelta.edelta.EdeltaPackage.Literals.EDELTA_TEST_MODEL_PATH__PATH;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
+import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.xtext.resource.DerivedStateAwareResource;
 import org.eclipse.xtext.resource.XtextResourceSet;
 import org.eclipse.xtext.diagnostics.Severity;
 import org.eclipse.xtext.testing.InjectWith;
@@ -149,7 +153,7 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 			EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(issue.getCode())).singleElement()
 			.satisfies(issue -> {
 				var node = NodeModelUtils.findNodesForFeature(program.getTestModels().getPaths().getFirst(),
-					edelta.edelta.EdeltaPackage.Literals.EDELTA_TEST_MODEL_PATH__PATH).getFirst();
+					EDELTA_TEST_MODEL_PATH__PATH).getFirst();
 				assertThat(issue.getOffset()).isEqualTo(node.getOffset());
 				assertThat(issue.getLength()).isEqualTo(node.getLength());
 				assertThat(issue.getMessage()).contains("EMF could not complete validation");
@@ -186,6 +190,13 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 				assertThat(issue.getSeverity()).isEqualTo(Severity.WARNING);
 				assertThat(issue.getMessage()).isEqualTo("Model 'models/warning.xmi' has a "
 					+ "validation warning after this migration: test warning");
+			});
+		assertThat(validationTestHelper.validate(program)).filteredOn(issue ->
+			EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION.equals(issue.getCode()))
+			.singleElement().satisfies(issue -> {
+				assertThat(issue.getSeverity()).isEqualTo(Severity.WARNING);
+				assertThat(issue.getMessage()).isEqualTo("Model 'models/warning.xmi' has a "
+					+ "validation warning after final evolution: test warning");
 			});
 	}
 
@@ -232,6 +243,86 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 		assertThat(derivedStateHelper.getModelPreview(program.eResource()).getModels()).hasSize(2);
 	}
 
+	@Test
+	public void finalCancellationAndTimeoutDiscardEarlierRootFindings() throws Exception {
+		for (var name : new String[] {"final-cancel.xmi", "final-timeout.xmi"}) {
+			var program = parse(name, true);
+			var preview = derivedStateHelper.getModelPreview(program.eResource());
+			assertThat(preview.getModels()).isEmpty();
+			assertThat(preview.getFailures()).isEmpty();
+			assertThat(preview.getValidationIssues()).isEmpty();
+			assertThat(Thread.currentThread().isInterrupted()).isFalse();
+			assertThat(validationTestHelper.validate(program).stream()
+				.filter(issue -> EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION_TIMEOUT.equals(issue.getCode()))
+				.map(issue -> issue.getMessage()).toList())
+				.containsExactlyElementsOf(name.contains("timeout") ?
+					List.of("Timeout while validating the final model preview.") : List.of());
+			var resource = (DerivedStateAwareResource) program.eResource();
+			resource.discardDerivedState();
+			assertThat(resource.getWarnings()).isEmpty();
+			Files.delete(folder.getRoot().toPath().resolve("models/extra.xmi"));
+		}
+	}
+
+	@Test
+	public void precedingOperationTimeoutPreventsFinalValidation() throws Exception {
+		var program = parse("operation-timeout.xmi");
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		assertThat(preview.getModels()).isEmpty();
+		assertThat(preview.getValidationIssues()).isEmpty();
+		assertThat(preview.getFailures()).isEmpty();
+		assertThat(validationTestHelper.validate(program)).anyMatch(issue ->
+			EdeltaValidator.INTERPRETER_TIMEOUT.equals(issue.getCode()));
+		assertThat(Thread.currentThread().isInterrupted()).isFalse();
+	}
+
+	@Test
+	public void earlierWarningsDoNotCancelTheCurrentPreview() throws Exception {
+		var program = parse("previous-warnings.xmi");
+		assertThat(derivedStateHelper.getModelPreview(program.eResource()).getModels()).hasSize(1);
+	}
+
+	@Test
+	public void fatalErrorFromFinalValidationEscapesTheInterpreter() throws Exception {
+		assertThatThrownBy(() -> parse("final-fatal.xmi"))
+			.isInstanceOf(AssertionError.class).hasMessage("fatal validation error");
+	}
+
+	@Test
+	public void finalUnavailableOutcomesKeepThePreviewAndUseTheDeclaredPath() throws Exception {
+		for (var name : new String[] {"external.xmi", "missing-proxy.xmi", "nonproxy.xmi",
+				"ambiguous.xmi", "final-detached.xmi", "final-thrown.xmi", "final-encoded.xmi",
+				"safe-then-unsafe.xmi"}) {
+			var program = parse(name);
+			var preview = derivedStateHelper.getModelPreview(program.eResource());
+			assertThat(preview.getFailures()).isEmpty();
+			assertThat(preview.getModels()).hasSize(1);
+			var node = NodeModelUtils.findNodesForFeature(program.getTestModels().getPaths().getFirst(),
+				EDELTA_TEST_MODEL_PATH__PATH).getFirst();
+			assertThat(validationTestHelper.validate(program)).filteredOn(issue ->
+				EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION_UNAVAILABLE.equals(issue.getCode()))
+				.singleElement().satisfies(issue -> {
+					assertThat(issue.getSeverity()).isEqualTo(Severity.WARNING);
+					assertThat(issue.getOffset()).isEqualTo(node.getOffset());
+					assertThat(issue.getLength()).isEqualTo(node.getLength());
+					assertThat(issue.getMessage()).startsWith("Final model validation skipped: ");
+				});
+			assertThat(preview.getValidationIssues()).hasSize(1);
+			((DerivedStateAwareResource) program.eResource()).discardDerivedState();
+		}
+	}
+
+	@Test
+	public void safeFinalGraphIsValidatedAfterAnUnavailableStage() throws Exception {
+		var program = parse("unsafe-then-safe.xmi");
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		assertThat(preview.getModels()).hasSize(1);
+		assertThat(preview.getValidationIssues()).extracting(EdeltaModelPreview.ValidationIssue::finalPhase)
+			.containsExactly(false, true);
+		assertThat(preview.getValidationIssues().getLast().finding().severity())
+			.isEqualTo(Diagnostic.ERROR);
+	}
+
 	private EdeltaProgram parse(String fileName) throws Exception {
 		return parse(fileName, false);
 	}
@@ -241,6 +332,11 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 		Files.createDirectories(root.resolve("src"));
 		Files.createDirectories(root.resolve("models"));
 		Files.copy(DATA.resolve("MyClass.xmi"), root.resolve("models/" + fileName));
+		if (fileName.equals("final-cancel.xmi") || fileName.equals("final-timeout.xmi")) {
+			var model = root.resolve("models/" + fileName);
+			Files.writeString(model, Files.readString(model)
+				.replace("myClassStringAttribute=\"My Attribute Value\"", ""));
+		}
 		var extra = multiple ? "\"models/extra.xmi\"" : "";
 		if (multiple) Files.copy(DATA.resolve("MyClass.xmi"), root.resolve("models/extra.xmi"));
 		var resourceSet = resourceSetProvider.get();
@@ -256,7 +352,20 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 				%s
 			}
 			""".formatted(fileName, extra, switch (fileName) {
-				case "fatal.xmi", "warning.xmi" ->
+				case "operation-timeout.xmi" ->
+					"new java.util.concurrent.CountDownLatch(1).await()";
+				case "final-cancel.xmi", "final-timeout.xmi" ->
+					"""
+					val attr = ecoreref(Renamed.myClassStringAttribute)
+					attr.lowerBound = 1
+					attr.name = "required"
+					""";
+				case "unsafe-then-safe.xmi" -> """
+					val attr = ecoreref(Renamed.myClassStringAttribute)
+					attr.lowerBound = 1
+					modelMigration[copyRule(isRelatedTo(attr), [f, oldObj, newObj | {}])]
+					""";
+				case "fatal.xmi", "warning.xmi", "safe-then-unsafe.xmi" ->
 					"modelMigration[copyRule([false], [f, oldObj, newObj | {}])]";
 				case "cancel.xmi" -> """
 					modelMigration[

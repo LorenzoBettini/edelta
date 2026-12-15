@@ -10,6 +10,9 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IMarker;
+import org.eclipse.core.resources.IResource;
+import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
@@ -1136,6 +1139,49 @@ public class EdeltaModelPreviewOutlineTest extends CustomAbstractEditorTest {
 		then(ecore).isNotNull();
 		editor.getInternalSourceViewer().setSelectedRange(SECOND.indexOf("ecoreref(Child).name"), 0);
 		then(awaitSelected()).isEqualTo("SecondChild");
+	}
+
+	@Test
+	public void finalErrorMarkerKeepsThePreviewInspectableAndClearsAfterRepair() throws Exception {
+		var change = "ecoreref(Root.link).lowerBound = 1";
+		var source = """
+			metamodel "preview"
+			testmodels { "model/EmptyId.xmi" }
+			modifyEcore evolve epackage preview {
+				%s
+			}
+			""".formatted(change);
+		var invalid = createFile(PROJECT + "/src/FinalValidation.edelta", source);
+		try {
+			waitForBuild();
+			editor = openEditor(invalid);
+			outline = editor.getAdapter(OutlinePage.class);
+			waitForEventProcessing();
+			var group = awaitNode(ModelGroupOutlineNode.class, "Evolved test models");
+			var model = child(group, ModelResourceOutlineNode.class, "EmptyId.xmi");
+			var object = child(model, ModelObjectOutlineNode.class, "Root");
+			then(object.getChildren()).extracting(node -> node.getText().toString())
+				.contains("link [1..1] = <unset>");
+			then(invalid.findMarkers(IMarker.PROBLEM, true, IResource.DEPTH_ZERO))
+				.filteredOn(marker -> marker.getAttribute(IMarker.MESSAGE, "").contains("after final evolution"))
+				.singleElement().satisfies(marker -> {
+					then(marker.getAttribute(IMarker.SEVERITY, -1)).isEqualTo(IMarker.SEVERITY_ERROR);
+					then(marker.getAttribute(IMarker.CHAR_START, -1)).isEqualTo(source.indexOf(change));
+					then(marker.getAttribute(IMarker.CHAR_END, -1)).isEqualTo(source.indexOf(change) + change.length());
+				});
+			assertNavigation(child(object, ModelPropertyOutlineNode.class, "link [1..1] = <unset>"),
+				source.indexOf("lowerBound = 1"));
+			var oldRoot = root();
+			editor.getInternalSourceViewer().getDocument().set(source.replace("lowerBound = 1", "lowerBound = 0"));
+			editor.doSave(new NullProgressMonitor());
+			waitForBuild();
+			awaitReplacedRoot(oldRoot);
+			then(invalid.findMarkers(IMarker.PROBLEM, true, IResource.DEPTH_ZERO))
+				.noneMatch(marker -> marker.getAttribute(IMarker.MESSAGE, "").contains("after final evolution"));
+			awaitNode(ModelGroupOutlineNode.class, "Evolved test models");
+		} finally {
+			invalid.delete(true, new NullProgressMonitor());
+		}
 	}
 
 	@Test

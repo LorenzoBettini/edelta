@@ -82,11 +82,14 @@ public class EdeltaModelPreviewValidator {
 	}
 
 	/** Findings are returned only after the whole batch succeeds. */
-	public record Batch(List<Finding> findings, Unavailable unavailable) {
+	public record Batch(List<Observation> observations, Unavailable unavailable) {
 		public Batch {
-			findings = List.copyOf(findings);
+			observations = List.copyOf(observations);
 		}
 	}
+
+	/** Exact diagnostic data, valid only while processing this batch. */
+	public record Observation(Finding finding, EObject object, EStructuralFeature feature) {}
 
 	private record ObjectContext(Path path, String label) {}
 	private record Node(EObject object, EObject parent) {}
@@ -109,7 +112,7 @@ public class EdeltaModelPreviewValidator {
 			var objects = new IdentityHashMap<EObject, ObjectContext>();
 			inspect(expected, inputs, roots, objects, cancelled);
 			checkCancellation(cancelled);
-			var findings = new ArrayList<Finding>();
+			var findings = new ArrayList<Observation>();
 			for (var root : roots) {
 				checkCancellation(cancelled);
 				var diagnostic = validateRoot(root, object -> objects.get(object).label());
@@ -317,7 +320,7 @@ public class EdeltaModelPreviewValidator {
 	}
 
 	private boolean collect(Diagnostic diagnostic, ObjectContext context, String feature,
-			Map<EObject, ObjectContext> objects, List<Finding> findings,
+			Map<EObject, ObjectContext> objects, List<Observation> findings,
 			BooleanSupplier cancelled, boolean root) {
 		checkCancellation(cancelled);
 		if (diagnostic.getSeverity() == Diagnostic.CANCEL) throw new CancellationException();
@@ -351,8 +354,16 @@ public class EdeltaModelPreviewValidator {
 				EObjectValidator.EOBJECT__EVERY_DATA_VALUE_CONFORMS) return true;
 		var severity = diagnostic.getSeverity();
 		if (severity != Diagnostic.ERROR && severity != Diagnostic.WARNING) return actionableChild;
-		findings.add(new Finding(context.path(), diagnostic.getMessage(), severity,
-			diagnostic.getSource(), diagnostic.getCode(), context.label(), feature));
+		var finding = new Finding(context.path(), diagnostic.getMessage(), severity,
+			diagnostic.getSource(), diagnostic.getCode(), context.label(), feature);
+		if (diagnosticData.size() == 2 && diagnosticData.get(0) instanceof EObject owner &&
+				objects.containsKey(owner) &&
+				diagnosticData.get(1) instanceof EStructuralFeature property &&
+				owner.eClass().getEAllStructuralFeatures().contains(property)) {
+			findings.add(new Observation(finding, owner, property));
+		} else {
+			findings.add(new Observation(finding, null, null));
+		}
 		return true;
 	}
 

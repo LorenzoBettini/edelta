@@ -8,6 +8,8 @@ import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.impl.DynamicEObjectImpl;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
+import org.eclipse.xtext.diagnostics.ExceptionDiagnostic;
+import org.eclipse.xtext.diagnostics.Severity;
 import org.eclipse.xtext.util.CancelIndicator;
 import org.eclipse.xtext.xbase.XBlockExpression;
 import org.eclipse.xtext.xbase.XExpression;
@@ -16,6 +18,9 @@ import org.eclipse.xtext.xbase.interpreter.IEvaluationContext;
 import edelta.edelta.EdeltaModifyEcoreOperation;
 import edelta.edelta.EdeltaTestModels;
 import edelta.interpreter.EdeltaSafeInterpreter;
+import edelta.interpreter.EdeltaInterpreterDiagnostic;
+import edelta.validation.EdeltaValidator;
+import edelta.interpreter.EdeltaInterpreterTimeoutGuard;
 import edelta.lib.EdeltaRuntime;
 import edelta.resource.EdeltaModelSourceSelector;
 import edelta.resource.derivedstate.EdeltaCopiedEPackagesMap;
@@ -45,7 +50,26 @@ public class EdeltaFaultInjectingPreviewInterpreter extends EdeltaSafeInterprete
 				}
 			});
 		}
+		if (selection.selected().getFirst().path().getFileName().toString().equals("previous-warnings.xmi")) {
+			var warnings = declaration.eResource().getWarnings();
+			warnings.add(new ExceptionDiagnostic(new IllegalStateException("old warning")));
+			for (var code : List.of("unrelated", EdeltaValidator.INTERPRETER_TIMEOUT)) {
+				warnings.add(new EdeltaInterpreterDiagnostic(Severity.WARNING, code, code,
+					declaration, null, -1, new String[0]));
+			}
+		}
 		super.configurePreview(this.selection, preview, declaration);
+	}
+
+	private int guards;
+
+	@Override
+	protected EdeltaInterpreterTimeoutGuard createTimeoutGuard() {
+		var name = selection.selected().getFirst().path().getFileName().toString();
+		if (name.equals("operation-timeout.xmi") || (name.equals("final-timeout.xmi") && ++guards == 2)) {
+			return new EdeltaInterpreterTimeoutGuard(500);
+		}
+		return super.createTimeoutGuard();
 	}
 
 	private boolean failsBeforeRoot(EdeltaModelSourceSelector.Result selection) {

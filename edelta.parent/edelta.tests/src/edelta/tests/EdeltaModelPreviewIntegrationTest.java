@@ -399,6 +399,15 @@ public class EdeltaModelPreviewIntegrationTest extends EdeltaAbstractTest {
 				assertThat(issue.getLength()).isEqualTo(call.length());
 				assertThat(issue.getMessage()).contains("models/other/MyClass.xmi");
 			});
+		var bound = "ecoreref(MyClass.myClassStringAttribute).lowerBound = 1";
+		assertThat(validationTestHelper.validate(program)).filteredOn(issue ->
+			EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION.equals(issue.getCode())).singleElement()
+			.satisfies(issue -> {
+				assertThat(issue.getSeverity()).isEqualTo(Severity.ERROR);
+				assertThat(issue.getOffset()).isEqualTo(source.indexOf(bound));
+				assertThat(issue.getLength()).isEqualTo(bound.length());
+				assertThat(issue.getMessage()).contains("models/other/MyClass.xmi");
+			});
 		var preview = derivedStateHelper.getModelPreview(program.eResource());
 		assertThat(preview.hasFailures()).isFalse();
 		assertThat(preview.getModels()).hasSize(3);

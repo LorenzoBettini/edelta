@@ -99,28 +99,44 @@ public class EdeltaInterpreterDiagnosticHelper {
 		return issue instanceof EObjectDiagnosticImpl diagnostic &&
 			(EdeltaValidator.MODEL_PREVIEW_INPUT_FAILURE.equals(diagnostic.getCode()) ||
 			 EdeltaValidator.MODEL_PREVIEW_FAILURE.equals(diagnostic.getCode()) ||
-			 EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(diagnostic.getCode()));
+			 EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(diagnostic.getCode()) ||
+			 EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION.equals(diagnostic.getCode()) ||
+			 EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION_UNAVAILABLE.equals(diagnostic.getCode()) ||
+			 EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION_TIMEOUT.equals(diagnostic.getCode()));
 	}
 
-	/** Publishes a retained observation in the active program's warning list. */
+	/** Publishes a retained observation in the active program. */
 	public void addPreviewValidation(EdeltaProgram program, EdeltaModelPreview.ValidationIssue issue,
 			Path projectRoot) {
 		var source = issue.source();
 		var feature = source instanceof EdeltaTestModelPath ? EDELTA_TEST_MODEL_PATH__PATH : null;
+		var code = EdeltaValidator.MODEL_PREVIEW_VALIDATION;
+		var severity = Severity.WARNING;
 		String message;
 		if (issue.unavailable() != null) {
-			message = "Model validation skipped after migration: " + issue.unavailable().explanation();
+			var prefix = "Model validation skipped after migration: ";
+			if (issue.finalPhase()) {
+				code = EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION_UNAVAILABLE;
+				prefix = "Final model validation skipped: ";
+			}
+			message = prefix + issue.unavailable().explanation();
 		} else {
 			var finding = issue.finding();
 			var path = projectRoot.toAbsolutePath().normalize().relativize(finding.path())
 				.toString().replace('\\', '/');
-			var subject = "Model '" + path + "'";
-			message = (finding.severity() == Diagnostic.ERROR ?
-				subject + " is invalid after this migration: " :
-				subject + " has a validation warning after this migration: ") + finding.message();
+			var invalid = finding.severity() == Diagnostic.ERROR;
+			var phase = issue.finalPhase() ? "final evolution" : "this migration";
+			message = "Model '" + path + "'" + (invalid ? " is invalid" : " has a validation warning")
+				+ " after " + phase + ": " + finding.message();
+			if (issue.finalPhase()) {
+				code = EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION;
+				if (invalid) severity = Severity.ERROR;
+			}
 		}
-		program.eResource().getWarnings().add(new EdeltaInterpreterDiagnostic(Severity.WARNING,
-			EdeltaValidator.MODEL_PREVIEW_VALIDATION, message, source, feature, -1, new String[] {}));
+		var resource = program.eResource();
+		var diagnostics = severity == Severity.ERROR ? resource.getErrors() : resource.getWarnings();
+		diagnostics.add(new EdeltaInterpreterDiagnostic(severity,
+			code, message, source, feature, -1, new String[] {}));
 	}
 
 	/** Publishes one retained preview failure on a source element in the active program. */

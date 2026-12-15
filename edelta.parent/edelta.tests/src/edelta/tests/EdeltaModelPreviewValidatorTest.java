@@ -79,11 +79,12 @@ public class EdeltaModelPreviewValidatorTest {
 			new Input(Path.of("empty.model"), empty));
 		var batch = new EdeltaModelPreviewValidator().validate(graph.set, inputs, () -> false);
 		assertThat(batch.unavailable()).isNull();
-		assertThat(batch.findings()).hasSize(2).allSatisfy(finding -> {
+		assertThat(batch.observations()).hasSize(2).allSatisfy(observation -> {
+			var finding = observation.finding();
 			assertThat(finding.severity()).isEqualTo(Diagnostic.ERROR);
 			assertThat(finding.message()).contains("required feature 'name'");
 		});
-		assertThat(batch.findings()).extracting(finding -> finding.path().toString())
+		assertThat(batch.observations()).extracting(observation -> observation.finding().path().toString())
 			.containsExactly("same.model", "nested/same.model");
 		assertThat(first.eGet(child, false)).isSameAs(second);
 		assertThat(many(first, link).basicIterator().next()).isSameAs(cross);
@@ -198,7 +199,7 @@ public class EdeltaModelPreviewValidatorTest {
 					-1, "failed", new Object[] {root, cause});
 			}));
 			assertThat(result.unavailable()).isEqualTo(Unavailable.FAILED);
-			assertThat(result.findings()).isEmpty();
+			assertThat(result.observations()).isEmpty();
 		}
 	}
 
@@ -233,7 +234,7 @@ public class EdeltaModelPreviewValidatorTest {
 		back.setEOpposite(link);
 		var batch = graph.validate(new EdeltaModelPreviewValidator());
 		assertThat(batch.unavailable()).isNull();
-		assertThat(batch.findings()).extracting(finding -> finding.code()).contains(
+		assertThat(batch.observations()).extracting(observation -> observation.finding().code()).contains(
 			EObjectValidator.EOBJECT__EVERY_MULTIPCITY_CONFORMS,
 			EObjectValidator.EOBJECT__UNIQUE_ID,
 			EObjectValidator.EOBJECT__EVERY_BIDIRECTIONAL_REFERENCE_IS_PAIRED);
@@ -287,13 +288,33 @@ public class EdeltaModelPreviewValidatorTest {
 				new Object[] {}));
 			return aggregate;
 		}));
-		assertThat(batch.findings()).hasSize(2).allSatisfy(finding -> {
+		assertThat(batch.observations()).hasSize(2).allSatisfy(observation -> {
+			var finding = observation.finding();
 			assertThat(finding.message()).isEqualTo("leaf");
 			assertThat(finding.featureName()).isEqualTo("name");
 			assertThat(finding.objectLabel()).isEqualTo("Node “same”");
 		});
-		assertThatThrownBy(() -> batch.findings().clear())
+		assertThatThrownBy(() -> batch.observations().clear())
 			.isInstanceOf(UnsupportedOperationException.class);
+	}
+
+	@Test
+	public void attributionRequiresBothExactIdentitiesInTheSelectedGraph() {
+		var graph = new Graph();
+		var property = graph.attribute("property", EcorePackage.Literals.ESTRING);
+		var outside = EcoreUtil.create(graph.type);
+		var unrelated = EcoreFactory.eINSTANCE.createEAttribute();
+		graph.model();
+		var batch = graph.validate(withRoot(root -> {
+			var aggregate = new BasicDiagnostic();
+			for (var data : List.of(List.of(root, property), List.of("value", property),
+				List.of(outside, property), List.of(root, "value"), List.of(root, unrelated))) {
+				aggregate.add(new BasicDiagnostic(Diagnostic.ERROR, "emf", 17, "leaf", data.toArray()));
+			}
+			return aggregate;
+		}));
+		assertThat(batch.observations()).extracting(EdeltaModelPreviewValidator.Observation::feature)
+			.containsExactly(property, null, null, null, null);
 	}
 
 	@Test
@@ -424,7 +445,7 @@ public class EdeltaModelPreviewValidatorTest {
 			return aggregate;
 		}));
 		assertThat(batch.unavailable()).isNull();
-		assertThat(batch.findings()).extracting(finding -> finding.message())
+		assertThat(batch.observations()).extracting(observation -> observation.finding().message())
 			.containsExactly("child", "parent");
 	}
 
@@ -536,7 +557,7 @@ public class EdeltaModelPreviewValidatorTest {
 		var external = graph.pkg.getEFactoryInstance().create(graph.type);
 		var outcome = graph.validate(withRoot(_ -> new BasicDiagnostic(Diagnostic.WARNING,
 			"emf", 17, "test warning", new Object[] {external})));
-		assertThat(outcome.findings()).extracting(finding -> finding.objectLabel())
+		assertThat(outcome.observations()).extracting(observation -> observation.finding().objectLabel())
 			.containsExactly("Node #1", "Node #2");
 	}
 

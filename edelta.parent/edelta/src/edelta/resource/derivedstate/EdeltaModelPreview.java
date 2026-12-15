@@ -37,8 +37,8 @@ public class EdeltaModelPreview {
 		}
 	}
 
-	/** One stage warning and its source element in the preview program. */
-	public record ValidationIssue(EObject source, Finding finding, Unavailable unavailable) {}
+	/** One validation observation and its source element in the preview program. */
+	public record ValidationIssue(EObject source, Finding finding, Unavailable unavailable, boolean finalPhase) {}
 
 	private final List<ValidationIssue> validationIssues = new ArrayList<>();
 
@@ -89,12 +89,12 @@ public class EdeltaModelPreview {
 		return List.copyOf(failures);
 	}
 
-	/** @return an immutable snapshot of intermediate validation issues */
+	/** @return an immutable snapshot of validation issues */
 	public List<ValidationIssue> getValidationIssues() {
 		return List.copyOf(validationIssues);
 	}
 
-	/** Records a warning observed after a successful stage. */
+	/** Records an observation after a successful stage or final copy. */
 	public void addValidationIssue(ValidationIssue issue) {
 		validationIssues.add(issue);
 	}
@@ -120,11 +120,16 @@ public class EdeltaModelPreview {
 	 * @param models final resources paired with their source declarations
 	 */
 	public void setModels(List<Model> models) {
+		setModels(models, models.isEmpty() ? null : models.getFirst().resource().getResourceSet());
+	}
+
+	/** Takes ownership of the final output and its original private resource set. */
+	public void setModels(List<Model> models, ResourceSet owner) {
 		if (hasFailures()) {
 			throw new IllegalStateException("Cannot publish a failed model preview");
 		}
 		this.models = List.copyOf(models);
-		finalResourceSet = models.getFirst().resource().getResourceSet();
+		finalResourceSet = owner;
 	}
 
 	/**
@@ -164,6 +169,9 @@ public class EdeltaModelPreview {
 
 	/** Unloads the private final resource set and drops all preview references. */
 	public void clear() {
+		for (var model : models) {
+			if (model.resource().getResourceSet() == null) model.resource().unload();
+		}
 		if (finalResourceSet != null) {
 			for (var resource : List.copyOf(finalResourceSet.getResources())) {
 				resource.unload();
