@@ -198,6 +198,8 @@ class EdeltaSourceModelGuardTest {
 			Notification.REMOVING_ADAPTER, name, "old", "new"));
 		root.eNotify(new ENotificationImpl((InternalEObject) root,
 			Notification.SET, name, "before", "before"));
+		root.eNotify(new ENotificationImpl((InternalEObject) root,
+			Notification.EVENT_TYPE_COUNT, name, "old", "new"));
 		source.setURI(URI.createURI("memory:/renamed.xmi"));
 		Adapter adapter = source.eAdapters().getFirst();
 		adapter.notifyChanged(new NotificationImpl(Notification.SET, "old", "new") {

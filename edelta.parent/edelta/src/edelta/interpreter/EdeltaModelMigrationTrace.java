@@ -77,19 +77,25 @@ public class EdeltaModelMigrationTrace implements MigrationObserver {
 			var source = entry.getKey();
 			var target = entry.getValue();
 			if (!exactObjects(source, target, mappings, sources, targets)) continue;
-			for (var feature : source.eClass().getEAllStructuralFeatures()) {
-				if (feature instanceof EReference reference &&
-						(reference.isContainment() || reference.isContainer())) continue;
-				var mapped = mappings.feature(feature);
-				var result = EdeltaStageValueComparator.compare(source, feature, target,
-					mapped, mappings);
-				if (result == Result.EQUAL) continue;
+			recordChanges(source, target, mappings, expression);
+		}
+		latestStage = null;
+	}
+
+	private void recordChanges(EObject source, EObject target, Mappings mappings,
+			XExpression expression) {
+		for (var feature : source.eClass().getEAllStructuralFeatures()) {
+			if (feature instanceof EReference reference &&
+					(reference.isContainment() || reference.isContainer())) continue;
+			var mapped = mappings.feature(feature);
+			var result = EdeltaStageValueComparator.compare(source, feature, target,
+				mapped, mappings);
+			if (result != Result.EQUAL) {
 				remove(target, mapped);
 				if (result == Result.DIFFERENT && expression != null)
 					put(expressions, target, mapped, expression);
 			}
 		}
-		latestStage = null;
 	}
 
 	@Override

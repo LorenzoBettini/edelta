@@ -130,8 +130,10 @@ public final class EdeltaStageValueComparator {
 		if (source == null && target == null) return Result.EQUAL;
 		if (source != null && !(source instanceof EObject) ||
 				target != null && !(target instanceof EObject)) return Result.UNKNOWN;
-		var before = (EObject) source;
-		var after = (EObject) target;
+		return compareReferences((EObject) source, (EObject) target, mappings);
+	}
+
+	private static Result compareReferences(EObject before, EObject after, Mappings mappings) {
 		if (before != null && before.eIsProxy() || after != null && after.eIsProxy())
 			return Result.UNKNOWN;
 		if (before != null && mappings.target(before) == null ||

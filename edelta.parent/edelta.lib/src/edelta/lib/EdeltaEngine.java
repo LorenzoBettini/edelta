@@ -76,7 +76,7 @@ public class EdeltaEngine {
 		evolvingModelManager = null;
 		sourceModelViolation = null;
 		var migrator = new EdeltaModelMigrator(sourceModelManager);
-		try {
+		try (migrator) {
 			var edelta = provider.apply(new EdeltaDefaultRuntime(migrator));
 			edelta.execute();
 			migrator.copyModels();
@@ -84,7 +84,6 @@ public class EdeltaEngine {
 			evolvingModelManager = migrator.getEvolvingModelManager();
 		} finally {
 			sourceModelViolation = migrator.sourceModelViolation();
-			migrator.close();
 		}
 	}
 

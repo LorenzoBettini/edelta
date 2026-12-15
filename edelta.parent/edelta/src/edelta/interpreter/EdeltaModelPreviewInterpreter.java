@@ -125,33 +125,37 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			}
 			throw exception;
 		} finally {
-			if (migrator != null) {
-				migrator.close();
-				migrator.clearTrace();
-			}
-			if (preview.hasFailures() && migrator != null) {
-				for (var resource : migrator.getEvolvingModelManager().getModelResources()) {
-					resource.unload();
-				}
-				migrator.getEvolvingModelManager().clearModels();
-			}
-			for (var resource : selection.resourceSet().getResources()) {
+			clearPreviewState();
+		}
+	}
+
+	private void clearPreviewState() {
+		if (migrator != null) {
+			migrator.close();
+			migrator.clearTrace();
+		}
+		if (preview.hasFailures() && migrator != null) {
+			for (var resource : migrator.getEvolvingModelManager().getModelResources()) {
 				resource.unload();
 			}
-			selection.resourceSet().getResources().clear();
-			selection = null;
-			preview = null;
-			declaration = null;
-			migrator = null;
-			activeProgram = null;
-			activeUserCall = null;
-			migrationExpression = null;
-			lastEvaluatedOperationBody = null;
-			callbackDepth = 0;
-			failingExpressions.clear();
-			copyFailure = null;
-			sourceViolationExpression = null;
+			migrator.getEvolvingModelManager().clearModels();
 		}
+		for (var resource : selection.resourceSet().getResources()) {
+			resource.unload();
+		}
+		selection.resourceSet().getResources().clear();
+		selection = null;
+		preview = null;
+		declaration = null;
+		migrator = null;
+		activeProgram = null;
+		activeUserCall = null;
+		migrationExpression = null;
+		lastEvaluatedOperationBody = null;
+		callbackDepth = 0;
+		failingExpressions.clear();
+		copyFailure = null;
+		sourceViolationExpression = null;
 	}
 
 	@Override

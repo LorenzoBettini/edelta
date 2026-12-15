@@ -39,6 +39,48 @@ public final class EdeltaSourceModelGuard implements AutoCloseable {
 				throw violation;
 			}
 		}
+
+		private boolean isWrite(Notification notification) {
+			if (notification.isTouch() || eventName(notification.getEventType()) == null)
+				return false;
+			if (notification.getNotifier() instanceof Resource)
+				return notification.getFeatureID(Resource.class) == Resource.RESOURCE__CONTENTS;
+			return notification.getNotifier() instanceof EObject &&
+				notification.getFeature() instanceof EStructuralFeature;
+		}
+
+		private String message(Notification notification) {
+			var notifier = notification.getNotifier();
+			Resource resource;
+			String owner;
+			String feature;
+			if (notifier instanceof Resource source) {
+				resource = source;
+				owner = "<roots>";
+				feature = "contents";
+			} else {
+				var object = (EObject) notifier;
+				resource = object.eResource();
+				owner = object.eClass().getName() + "#" + resource.getURIFragment(object);
+				feature = ((EStructuralFeature) notification.getFeature()).getName();
+			}
+			return "Migration source model is read-only: " +
+				resource.getURI() + " :: " +
+				owner + "." + feature + " (" + eventName(notification.getEventType()) + ")";
+		}
+
+		private String eventName(int type) {
+			return switch (type) {
+			case Notification.SET -> "SET";
+			case Notification.UNSET -> "UNSET";
+			case Notification.ADD -> "ADD";
+			case Notification.ADD_MANY -> "ADD_MANY";
+			case Notification.REMOVE -> "REMOVE";
+			case Notification.REMOVE_MANY -> "REMOVE_MANY";
+			case Notification.MOVE -> "MOVE";
+			default -> null;
+			};
+		}
 	};
 
 	/** @param onViolation receives the first violation at notification time */
@@ -89,47 +131,5 @@ public final class EdeltaSourceModelGuard implements AutoCloseable {
 		for (var resource : resources)
 			resource.eAdapters().remove(adapter);
 		resources.clear();
-	}
-
-	private boolean isWrite(Notification notification) {
-		if (notification.isTouch() || eventName(notification.getEventType()) == null)
-			return false;
-		if (notification.getNotifier() instanceof Resource)
-			return notification.getFeatureID(Resource.class) == Resource.RESOURCE__CONTENTS;
-		return notification.getNotifier() instanceof EObject &&
-			notification.getFeature() instanceof EStructuralFeature;
-	}
-
-	private String message(Notification notification) {
-		var notifier = notification.getNotifier();
-		Resource resource;
-		String owner;
-		String feature;
-		if (notifier instanceof Resource source) {
-			resource = source;
-			owner = "<roots>";
-			feature = "contents";
-		} else {
-			var object = (EObject) notifier;
-			resource = object.eResource();
-			owner = object.eClass().getName() + "#" + resource.getURIFragment(object);
-			feature = ((EStructuralFeature) notification.getFeature()).getName();
-		}
-		return "Migration source model is read-only: " +
-			resource.getURI() + " :: " +
-			owner + "." + feature + " (" + eventName(notification.getEventType()) + ")";
-	}
-
-	private String eventName(int type) {
-		return switch (type) {
-		case Notification.SET -> "SET";
-		case Notification.UNSET -> "UNSET";
-		case Notification.ADD -> "ADD";
-		case Notification.ADD_MANY -> "ADD_MANY";
-		case Notification.REMOVE -> "REMOVE";
-		case Notification.REMOVE_MANY -> "REMOVE_MANY";
-		case Notification.MOVE -> "MOVE";
-		default -> null;
-		};
 	}
 }
