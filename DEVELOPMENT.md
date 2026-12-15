@@ -24,7 +24,7 @@ migration. The main modules and supporting projects are:
 | `edelta.tests/` | Parser, validator, compiler, interpreter, and derived-state tests |
 | `edelta.lib.tests/`, `edelta.refactorings.lib.tests/` | Runtime and refactoring regression tests |
 | `edelta.ui.tests/` | Eclipse editor and workbench tests |
-| `edelta.swtbot.tests/` | Packaged Eclipse product tests |
+| `edelta.swtbot.tests/` | SWTBot workbench tests for the local Tycho harness and packaged Eclipse product |
 | `edelta.testutils/`, `edelta.ui.testutils/`, `edelta.tests.parent/` | Shared test infrastructure |
 | `edelta.testdata/` | Model/metamodel fixtures and expected outputs |
 | `edelta.dependency.analyzer*` | Dependency analyzer, GraphMM, UI/Picto integration, and tests |
@@ -181,10 +181,12 @@ env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE GDK_BACKEND=x11 \
   -Dtycho.localArtifacts=ignore -Djgit.dirtyWorkingTree=ignore
 ```
 
-Packaged-product SWTBot needs a graphical display. The
-[SWTBot guide](docs/running-swtbot-tests.md) shows how to build and test the
-product from a desktop session, in a hidden Xvfb display with Openbox, or in
-a visible Xephyr window with optional Openbox on Linux.
+When routine development calls for SWTBot, use `local-swtbot-test`. It runs
+the suite in Tycho's UI harness and skips building the IDE product archives.
+Use `test-ide` to reproduce packaged-product failures from CI. Both profiles
+need a graphical display. The [SWTBot guide](docs/running-swtbot-tests.md)
+provides commands for a desktop session, a hidden Xvfb display with Openbox,
+and a visible Xephyr window with optional Openbox on Linux.
 
 ### Inspecting test results
 
@@ -293,9 +295,9 @@ previous report; retain copies when comparing multiple modules.
 
 ## Full integration and release verification
 
-Run the packaged-product SWTBot suite for Java baseline changes, Eclipse
-target-platform or Xtext upgrades, and changes to product packaging or
-startup configuration. These changes can affect installation, plug-in
+Run the packaged-product SWTBot suite with `test-ide` for Java baseline
+changes, Eclipse target-platform or Xtext upgrades, and changes to product
+packaging or startup configuration. These changes can affect installation, plug-in
 activation, and workbench behavior in the shipped IDE. Record product
 materialization and SWTBot execution separately. If the suite is blocked,
 record the missing prerequisite or failure.

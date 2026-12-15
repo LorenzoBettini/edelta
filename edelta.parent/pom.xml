@@ -348,6 +348,16 @@
       </modules>
     </profile>
     <profile>
+      <!-- SWTBot tests for local development, without building the products -->
+      <id>local-swtbot-test</id>
+      <activation>
+        <activeByDefault>false</activeByDefault>
+      </activation>
+      <modules>
+        <module>edelta.swtbot.tests</module>
+      </modules>
+    </profile>
+    <profile>
       <id>sonatype-oss-release</id>
       <activation>
         <activeByDefault>false</activeByDefault>

@@ -1,15 +1,13 @@
-# Running packaged-product SWTBot tests
+# Running SWTBot tests
 
 Run these commands from the repository root with Java 25. SWTBot needs a
 graphical display to interact with the Eclipse workbench. On Linux, Picto also
 needs the native SWT browser runtime. On Ubuntu, install
 `libwebkit2gtk-4.1-0`.
 
-The `test-ide` profile builds the product archives and runs SWTBot against
-the archive for the host platform in the same Maven reactor. After a platform
-upgrade, move the existing `edelta.parent/edelta.swtbot.tests/target/` aside
-before the run so the test installation starts with a fresh product.
-`local-swtbot-test` uses the local Tycho harness.
+Use `local-swtbot-test` for routine development. It runs the suite in Tycho's
+UI harness and saves time by skipping IDE product materialization and archiving.
+Use `test-ide` for [packaged-product verification](#verify-the-packaged-product).
 
 ## Use your desktop session
 
@@ -17,7 +15,7 @@ Run this in a terminal on your desktop and leave the mouse and keyboard free
 while SWTBot uses the workbench.
 
 ```sh
-./mvnw -B -f edelta.parent/pom.xml verify -Ptest-ide \
+./mvnw -B -f edelta.parent/pom.xml verify -Plocal-swtbot-test \
   -pl :edelta.swtbot.tests -am \
   -Dtycho.localArtifacts=ignore -Djgit.dirtyWorkingTree=ignore
 ```
@@ -39,7 +37,7 @@ trap 'kill "$wm_pid" 2>/dev/null || true' EXIT
 
 for attempt in {1..20}; do
   if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; then
-    ./mvnw -B -f edelta.parent/pom.xml verify -Ptest-ide \
+    ./mvnw -B -f edelta.parent/pom.xml verify -Plocal-swtbot-test \
       -pl :edelta.swtbot.tests -am \
       -Dtycho.localArtifacts=ignore -Djgit.dirtyWorkingTree=ignore
     exit
@@ -55,7 +53,7 @@ BASH
 
 ## Watch the tests in a Xephyr window on Linux
 
-The packaged-product suite runs on Xephyr without a window manager. Start
+SWTBot runs on Xephyr without a window manager. Start
 Xephyr in a terminal in your graphical session. Use a free display number
 and keep this terminal running.
 
@@ -67,7 +65,7 @@ In a second terminal at the repository root, run Maven on that display:
 
 ```sh
 env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE DISPLAY=:50 GDK_BACKEND=x11 \
-  dbus-run-session -- ./mvnw -B -f edelta.parent/pom.xml verify -Ptest-ide \
+  dbus-run-session -- ./mvnw -B -f edelta.parent/pom.xml verify -Plocal-swtbot-test \
     -pl :edelta.swtbot.tests -am \
     -Dtycho.localArtifacts=ignore -Djgit.dirtyWorkingTree=ignore
 ```
@@ -90,7 +88,7 @@ trap 'kill "$wm_pid" 2>/dev/null || true' EXIT
 
 for attempt in {1..20}; do
   if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; then
-    ./mvnw -B -f edelta.parent/pom.xml verify -Ptest-ide \
+    ./mvnw -B -f edelta.parent/pom.xml verify -Plocal-swtbot-test \
       -pl :edelta.swtbot.tests -am \
       -Dtycho.localArtifacts=ignore -Djgit.dirtyWorkingTree=ignore
     exit
@@ -105,6 +103,27 @@ BASH
 ```
 
 When Maven finishes, press Ctrl+C in the first terminal to stop Xephyr.
+
+## Verify the packaged product
+
+CI uses `test-ide` to build the product archives and run SWTBot against the
+archive for the host platform in the same Maven reactor. Use this profile
+locally to reproduce packaged-product failures from CI or to verify changes
+that affect the shipped IDE. See [full integration and release verification](../DEVELOPMENT.md#full-integration-and-release-verification)
+for the changes that call for this check.
+
+After a platform upgrade, move the existing
+`edelta.parent/edelta.swtbot.tests/target/` aside before the run so the test
+installation starts with a fresh product.
+
+```sh
+./mvnw -B -f edelta.parent/pom.xml verify -Ptest-ide \
+  -pl :edelta.swtbot.tests -am \
+  -Dtycho.localArtifacts=ignore -Djgit.dirtyWorkingTree=ignore
+```
+
+To use Xvfb or Xephyr for this check, replace `-Plocal-swtbot-test` with
+`-Ptest-ide` in the corresponding command above.
 
 ## Find the results
 
