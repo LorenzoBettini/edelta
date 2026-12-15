@@ -22,7 +22,7 @@ class EdeltaSourceModelMigrationTest {
 	private static final Path DATA = Path.of("../edelta.testdata/testdata/simpleTestData");
 
 	@Test
-	void engineCannotSaveBeforeExecution() throws Exception {
+	void engineCannotSaveBeforeExecution() {
 		var engine = new EdeltaEngine(other -> new EdeltaRuntime(other) {});
 		assertThatThrownBy(() -> engine.saveModels(Files.createTempDirectory("no-migration-").toString()))
 			.hasMessage("No completed model migration to save");
