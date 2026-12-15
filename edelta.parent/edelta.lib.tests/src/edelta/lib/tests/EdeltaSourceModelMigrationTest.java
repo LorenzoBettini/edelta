@@ -64,7 +64,7 @@ class EdeltaSourceModelMigrationTest {
 						(feature, source, value) -> {
 							try {
 								source.eSet(feature, "caught write");
-							} catch (IllegalStateException ignored) {
+							} catch (IllegalStateException _) {
 								// EMF has already changed the object; completion must still fail.
 							}
 							return value;
@@ -111,7 +111,7 @@ class EdeltaSourceModelMigrationTest {
 		var feature = source.eClass().getEStructuralFeature("myClassStringAttribute");
 		try {
 			source.eSet(feature, "caught");
-		} catch (IllegalStateException ignored) {
+		} catch (IllegalStateException _) {
 			// The in-memory source changed, but the save gate retains the violation.
 		}
 		var output = Files.createTempDirectory("invalid-direct-output-");

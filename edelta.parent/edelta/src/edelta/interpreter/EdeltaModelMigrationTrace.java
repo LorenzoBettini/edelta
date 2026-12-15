@@ -133,6 +133,6 @@ public class EdeltaModelMigrationTrace implements MigrationObserver {
 
 	private void put(Map<EObject, Map<EStructuralFeature, XExpression>> map,
 			EObject object, EStructuralFeature feature, XExpression expression) {
-		map.computeIfAbsent(object, ignored -> new IdentityHashMap<>()).put(feature, expression);
+		map.computeIfAbsent(object, _ -> new IdentityHashMap<>()).put(feature, expression);
 	}
 }
