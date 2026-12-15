@@ -5,6 +5,7 @@ import static org.eclipse.xtext.ui.testing.util.IResourcesSetupUtil.createFile;
 import static org.eclipse.xtext.ui.testing.util.IResourcesSetupUtil.waitForBuild;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -12,6 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.eclipse.core.resources.IFile;
 import org.eclipse.core.resources.IMarker;
 import org.eclipse.core.resources.IResource;
+import org.eclipse.core.runtime.CoreException;
 import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.emf.ecore.EObject;
@@ -1184,13 +1186,7 @@ public class EdeltaModelPreviewOutlineTest extends CustomAbstractEditorTest {
 			assertPreviewStyle(valid, true, false);
 			assertPreviewStyle(child(valid, ModelPropertyOutlineNode.class,
 				"link [1..1] = Child alpha (#//@children.0)"), true, false);
-			then(invalid.findMarkers(IMarker.PROBLEM, true, IResource.DEPTH_ZERO))
-				.filteredOn(marker -> marker.getAttribute(IMarker.MESSAGE, "").contains("after final evolution"))
-				.singleElement().satisfies(marker -> {
-					then(marker.getAttribute(IMarker.SEVERITY, -1)).isEqualTo(IMarker.SEVERITY_ERROR);
-					then(marker.getAttribute(IMarker.CHAR_START, -1)).isEqualTo(source.indexOf(change));
-					then(marker.getAttribute(IMarker.CHAR_END, -1)).isEqualTo(source.indexOf(change) + change.length());
-				});
+			assertFinalErrorMarker(invalid, source.indexOf(change), change.length());
 			assertNavigation(link, source.indexOf("lowerBound = 1"));
 			var oldRoot = root();
 			var repaired = source.replace("lowerBound = 1", "lowerBound = 0");
@@ -1198,8 +1194,7 @@ public class EdeltaModelPreviewOutlineTest extends CustomAbstractEditorTest {
 			editor.doSave(new NullProgressMonitor());
 			waitForBuild();
 			awaitReplacedRoot(oldRoot);
-			then(invalid.findMarkers(IMarker.PROBLEM, true, IResource.DEPTH_ZERO))
-				.noneMatch(marker -> marker.getAttribute(IMarker.MESSAGE, "").contains("after final evolution"));
+			then(finalValidationMarkers(invalid)).isEmpty();
 			var rebuilt = awaitNode(ModelGroupOutlineNode.class, "Evolved test models");
 			var toggle = sectionAction("Evolved test models");
 			if (!toggle.getAction().isChecked()) click(toggle);
@@ -1216,6 +1211,20 @@ public class EdeltaModelPreviewOutlineTest extends CustomAbstractEditorTest {
 		} finally {
 			invalid.delete(true, new NullProgressMonitor());
 		}
+	}
+
+	private void assertFinalErrorMarker(IFile file, int offset, int length) throws CoreException {
+		then(finalValidationMarkers(file)).singleElement().satisfies(marker -> {
+			then(marker.getAttribute(IMarker.SEVERITY, -1)).isEqualTo(IMarker.SEVERITY_ERROR);
+			then(marker.getAttribute(IMarker.CHAR_START, -1)).isEqualTo(offset);
+			then(marker.getAttribute(IMarker.CHAR_END, -1)).isEqualTo(offset + length);
+		});
+	}
+
+	private List<IMarker> finalValidationMarkers(IFile file) throws CoreException {
+		return Arrays.stream(file.findMarkers(IMarker.PROBLEM, true, IResource.DEPTH_ZERO))
+			.filter(marker -> marker.getAttribute(IMarker.MESSAGE, "").contains("after final evolution"))
+			.toList();
 	}
 
 	@Test

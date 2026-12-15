@@ -13,6 +13,7 @@ import java.util.Set;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.EcoreFactory;
@@ -571,6 +572,20 @@ public class EdeltaModelPreviewDiagnosticsTest extends EdeltaAbstractTest {
 		var required = old.eClass().getEStructuralFeature("myClassStringAttribute");
 		assertThat(preview.hasFinalError(old)).isTrue();
 		assertThat(preview.hasFinalError(old, required)).isTrue();
+		var reinstalled = assertFinalErrorReinstalled(resource, preview, old, required);
+		resource.reparse(source.replace("lowerBound = 1", "lowerBound = 0"));
+		assertThat(finalIssues((EdeltaProgram) resource.getContents().getFirst())).isEmpty();
+		var repaired = derivedStateHelper.getModelPreview(resource);
+		assertThat(repaired.hasFinalError(repaired.getModels().getFirst().resource()
+			.getContents().getFirst())).isFalse();
+		assertThat(repaired.hasFinalError(reinstalled)).isFalse();
+		resource.reparse(source.replace("testmodels { \"models/MyClass.xmi\" }", ""));
+		assertThat(finalIssues((EdeltaProgram) resource.getContents().getFirst())).isEmpty();
+		assertThat(Files.readString(file)).isEqualTo(input);
+	}
+
+	private EObject assertFinalErrorReinstalled(DerivedStateAwareResource resource,
+			EdeltaModelPreview preview, EObject old, EStructuralFeature required) {
 		resource.discardDerivedState();
 		assertThat(resource.getErrors()).isEmpty();
 		assertThat(preview.getModels()).isEmpty();
@@ -582,20 +597,12 @@ public class EdeltaModelPreviewDiagnosticsTest extends EdeltaAbstractTest {
 		assertThat(preview.getModels()).hasSize(1);
 		assertThat(preview.getValidationIssues()).as("Findings after reinstall, warnings %s, errors %s",
 			resource.getWarnings(), resource.getErrors()).hasSize(1);
-		assertThat(finalIssues(program)).hasSize(1);
+		assertThat(finalIssues((EdeltaProgram) resource.getContents().getFirst())).hasSize(1);
 		var reinstalled = preview.getModels().getFirst().resource().getContents().getFirst();
 		assertThat(reinstalled).isNotSameAs(old);
 		assertThat(preview.hasFinalError(old)).isFalse();
 		assertThat(preview.hasFinalError(reinstalled)).isTrue();
-		resource.reparse(source.replace("lowerBound = 1", "lowerBound = 0"));
-		assertThat(finalIssues((EdeltaProgram) resource.getContents().getFirst())).isEmpty();
-		var repaired = derivedStateHelper.getModelPreview(resource);
-		assertThat(repaired.hasFinalError(repaired.getModels().getFirst().resource()
-			.getContents().getFirst())).isFalse();
-		assertThat(repaired.hasFinalError(reinstalled)).isFalse();
-		resource.reparse(source.replace("testmodels { \"models/MyClass.xmi\" }", ""));
-		assertThat(finalIssues((EdeltaProgram) resource.getContents().getFirst())).isEmpty();
-		assertThat(Files.readString(file)).isEqualTo(input);
+		return reinstalled;
 	}
 
 	@Test

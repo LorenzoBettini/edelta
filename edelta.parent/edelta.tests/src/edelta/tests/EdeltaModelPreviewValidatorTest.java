@@ -84,8 +84,8 @@ public class EdeltaModelPreviewValidatorTest {
 			assertThat(finding.severity()).isEqualTo(Diagnostic.ERROR);
 			assertThat(finding.message()).contains("required feature 'name'");
 		});
-		assertThat(batch.observations()).extracting(observation -> observation.finding().path().toString())
-			.containsExactly("same.model", "nested/same.model");
+		assertThat(batch.observations()).extracting(observation -> observation.finding().path())
+			.containsExactly(Path.of("same.model"), Path.of("nested", "same.model"));
 		assertThat(first.eGet(child, false)).isSameAs(second);
 		assertThat(many(first, link).basicIterator().next()).isSameAs(cross);
 	}
