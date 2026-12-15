@@ -38,7 +38,7 @@ class StageDifferenceTest {
 		assertThat(f.stages.get(2).compare(nextSource, nextFeature)).isEqualTo(EQUAL);
 		var reverseSource = f.stages.get(3).objects().get(f.stages.get(2).objects().get(nextSource));
 		var reverseFeature = (EAttribute) f.stages.get(3).ecores().get(evolved);
-		f.migrator.transformAttributeValueRule(f.migrator.isRelatedTo(evolved), value -> "hello");
+		f.migrator.transformAttributeValueRule(f.migrator.isRelatedTo(evolved), _ -> "hello");
 		assertThat(f.stages.get(4).compare(reverseSource, reverseFeature)).isEqualTo(DIFFERENT);
 		// The final copy is a lineage transfer, not another user transformation.
 		f.migrator.copyModels();
@@ -61,7 +61,7 @@ class StageDifferenceTest {
 		var nextValue = (EAttribute) f.stages.get(1).ecores().get(evolvedValue);
 		var nextTags = (EAttribute) f.stages.get(1).ecores().get(evolvedTags);
 		f.migrator.transformAttributeValueRule(f.migrator.isRelatedTo(evolvedTags),
-			value -> List.of("tag!"));
+			_ -> List.of("tag!"));
 		assertThat(f.stages.get(2).compare(nextSource, nextValue)).isEqualTo(EQUAL);
 		assertThat(f.stages.get(2).compare(nextSource, nextTags)).isEqualTo(DIFFERENT);
 	}
@@ -70,7 +70,7 @@ class StageDifferenceTest {
 	void copiedCallbackPrecedesPostCopyEvenWhenPostCopyChangesOrRestoresValue() {
 		var f = new StageMigrationFixture();
 		var evolved = f.evolvedValue();
-		f.migrator.copyRule(feature -> false, (_, _, _) -> {}, () -> {
+		f.migrator.copyRule(_ -> false, (_, _, _) -> {}, () -> {
 			var target = f.stages.get(0).objects().get(f.first);
 			assertThat(f.stages.get(0).compare(f.first, f.value)).isEqualTo(EQUAL);
 			target.eSet(evolved, "changed after copied");
@@ -81,7 +81,7 @@ class StageDifferenceTest {
 
 		var laterSource = f.stages.get(1).objects().get(f.stages.get(0).objects().get(f.first));
 		var laterFeature = (EAttribute) f.stages.get(1).ecores().get(evolved);
-		f.migrator.copyRule(feature -> false, (_, _, _) -> {}, () -> {
+		f.migrator.copyRule(_ -> false, (_, _, _) -> {}, () -> {
 			var target = f.stages.get(2).objects().get(laterSource);
 			assertThat(f.stages.get(2).compare(laterSource, laterFeature)).isEqualTo(EQUAL);
 			target.eSet(evolved, "hello");
@@ -93,7 +93,7 @@ class StageDifferenceTest {
 	@Test
 	void postCopySourceMutationIsRejected() {
 		var f = new StageMigrationFixture();
-		assertThatThrownBy(() -> f.migrator.copyRule(feature -> false,
+		assertThatThrownBy(() -> f.migrator.copyRule(_ -> false,
 			(_, _, _) -> {}, () -> {
 			assertThat(f.stages.get(0).compare(f.first, f.value)).isEqualTo(EQUAL);
 			f.first.eSet(f.value, "source changed after copy");
@@ -118,7 +118,7 @@ class StageDifferenceTest {
 	@Test
 	void crossResourceReferencesAreFixedBeforeCopiedAndUseExactIdentity() {
 		var f = new StageMigrationFixture();
-		f.migrator.copyRule(feature -> false, (_, _, _) -> {});
+		f.migrator.copyRule(_ -> false, (_, _, _) -> {});
 		var stage = f.stages.get(0);
 		var target = stage.objects().get(f.first);
 		var targetFeature = (org.eclipse.emf.ecore.EReference) stage.ecores().get(f.link);
@@ -141,7 +141,7 @@ class StageDifferenceTest {
 		targetClass.getEStructuralFeatures().remove(evolved);
 		parent.getEStructuralFeatures().add(evolved);
 		targetClass.getESuperTypes().add(parent);
-		f.migrator.transformAttributeValueRule(feature -> false, value -> value);
+		f.migrator.transformAttributeValueRule(_ -> false, value -> value);
 		assertThat(f.stages.get(0).compare(f.first, f.value)).isEqualTo(EQUAL);
 	}
 
@@ -176,8 +176,7 @@ class StageDifferenceTest {
 		replacement.setName("replacement");
 		replacement.setEType(evolved.getEType());
 		f.migrator.getMigrated(f.node).getEStructuralFeatures().add(replacement);
-		f.migrator.featureMigratorRule(feature -> feature == f.value,
-			(feature, source, target) -> replacement);
+		f.migrator.featureMigratorRule(feature -> feature == f.value, (_, _, _) -> replacement);
 		var stage = f.stages.get(0);
 		assertThat(stage.objects().get(f.first).eGet(replacement)).isEqualTo("hello");
 		assertThat(EdeltaStageValueComparator.compare(f.first, f.value,
@@ -186,7 +185,7 @@ class StageDifferenceTest {
 
 		var other = new StageMigrationFixture();
 		var shared = EcoreUtil.create((EClass) other.migrator.getMigrated(other.node));
-		other.migrator.createInstanceRule(sourceClass -> true, source -> shared);
+		other.migrator.createInstanceRule(_ -> true, _ -> shared);
 		var replacementStage = other.stages.get(0);
 		assertThat(replacementStage.objects().get(other.first)).isSameAs(shared);
 		assertThat(replacementStage.objects().get(other.second)).isSameAs(shared);

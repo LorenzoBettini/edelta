@@ -129,25 +129,25 @@ public class EdeltaModelOutlineNavigationTest {
 		var selected = new TextRegion(10, 6);
 		current.getContents().remove(program);
 		assertThat(EdeltaModelOutlineNavigation.sourceRegion(program, expression, declaration,
-			expr -> selected)).isSameAs(declaration);
+			_ -> selected)).isSameAs(declaration);
 		current.getContents().add(program);
 		assertThat(EdeltaModelOutlineNavigation.sourceRegion(program, expression, declaration,
-			expr -> selected)).isSameAs(selected);
+			_ -> selected)).isSameAs(selected);
 		assertThat(EdeltaModelOutlineNavigation.sourceRegion(program, null, declaration,
-			expr -> selected)).isSameAs(declaration);
+			_ -> selected)).isSameAs(declaration);
 		var external = xbase.createXStringLiteral();
 		new ResourceImpl(URI.createURI("platform:/resource/library.edelta"))
 			.getContents().add(external);
 		assertThat(EdeltaModelOutlineNavigation.sourceRegion(program, external, declaration,
-			expr -> selected)).isSameAs(declaration);
+			_ -> selected)).isSameAs(declaration);
 		var unrelatedRoot = xbase.createXStringLiteral();
 		current.getContents().add(unrelatedRoot);
 		assertThat(EdeltaModelOutlineNavigation.sourceRegion(program, unrelatedRoot, declaration,
-			expr -> selected)).isSameAs(declaration);
+			_ -> selected)).isSameAs(declaration);
 		assertThat(EdeltaModelOutlineNavigation.sourceRegion(program, expression, declaration,
-			expr -> null)).isSameAs(declaration);
+			_ -> null)).isSameAs(declaration);
 		assertThat(EdeltaModelOutlineNavigation.sourceRegion(program, expression, declaration,
-			expr -> new TextRegion(10, 0))).isSameAs(declaration);
+			_ -> new TextRegion(10, 0))).isSameAs(declaration);
 		var secondary = xbase.createXStringLiteral();
 		body.getExpressions().add(secondary);
 		var secondRegion = new TextRegion(20, 8);
@@ -160,6 +160,6 @@ public class EdeltaModelOutlineNavigationTest {
 			declaration, expr -> expr == expression ? selected : secondRegion))
 			.isSameAs(selected);
 		assertThat(EdeltaModelOutlineNavigation.sourceRegion(program, external, unrelatedRoot,
-			declaration, expr -> selected)).isSameAs(declaration);
+			declaration, _ -> selected)).isSameAs(declaration);
 	}
 }

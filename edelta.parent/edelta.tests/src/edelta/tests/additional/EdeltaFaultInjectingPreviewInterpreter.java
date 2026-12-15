@@ -85,7 +85,7 @@ public class EdeltaFaultInjectingPreviewInterpreter extends EdeltaSafeInterprete
 		}
 		var runtime = super.createRuntime(copies);
 		if (name.equals("callback.xmi")) {
-			runtime.modelMigration(migrator -> {
+			runtime.modelMigration(_ -> {
 				throw new IllegalStateException("callback without source expression");
 			});
 		}

@@ -15,7 +15,7 @@ class StageCompletionHookTest {
 	void completionSeesLegalTargetOnlyPostCopyAndExactReferenceFixup() {
 		var fixture = new StageMigrationFixture();
 		var evolved = fixture.evolvedValue();
-		fixture.migrator.copyRule(feature -> false, (_, _, _) -> {}, () -> {
+		fixture.migrator.copyRule(_ -> false, (_, _, _) -> {}, () -> {
 			var target = fixture.stages.getFirst().objects().get(fixture.first);
 			assertThat(target.eGet(fixture.migrator.getMigrated(fixture.link)))
 				.isSameAs(fixture.stages.getFirst().objects().get(fixture.second));
@@ -38,7 +38,7 @@ class StageCompletionHookTest {
 	@Test
 	void failedPostCopyDoesNotReportCompletion() {
 		var fixture = new StageMigrationFixture();
-		assertThatThrownBy(() -> fixture.migrator.copyRule(feature -> false,
+		assertThatThrownBy(() -> fixture.migrator.copyRule(_ -> false,
 			(_, _, _) -> {}, () -> {
 				throw new IllegalArgumentException("post-copy failure");
 			})).isInstanceOf(IllegalArgumentException.class);

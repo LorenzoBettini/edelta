@@ -486,7 +486,7 @@ public class EdeltaEngineTest {
 		migrator.copyRule(
 			feature -> migrator.isRelatedTo(feature, myContents) ||
 				migrator.isRelatedTo(feature, myReferences),
-			(feature, oldObj, newObj) -> {
+			(feature, _, newObj) -> {
 				if (migrator.isRelatedTo(feature, myContents)) {
 					var contents = List.of(
 						createInstance(myClass, o -> o.eSet(myClassAttribute, "Created")),

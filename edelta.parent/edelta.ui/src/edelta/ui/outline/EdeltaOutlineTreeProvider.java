@@ -291,7 +291,7 @@ public class EdeltaOutlineTreeProvider extends DefaultOutlineTreeProvider {
 
 		@Override
 		public <T> T readOnly(IUnitOfWork<T, EObject> work) {
-			return getDocument().tryReadOnly(state -> model.resource().isLoaded()
+			return getDocument().tryReadOnly(_ -> model.resource().isLoaded()
 				? work.exec(model.declaration()) : null);
 		}
 	}
@@ -310,7 +310,7 @@ public class EdeltaOutlineTreeProvider extends DefaultOutlineTreeProvider {
 
 		@Override
 		public <T> T readOnly(IUnitOfWork<T, EObject> work) {
-			return getDocument().tryReadOnly(state -> owner.eResource() == null
+			return getDocument().tryReadOnly(_ -> owner.eResource() == null
 				? null : work.exec(owner));
 		}
 	}
@@ -327,7 +327,7 @@ public class EdeltaOutlineTreeProvider extends DefaultOutlineTreeProvider {
 
 		@Override
 		public <T> T readOnly(IUnitOfWork<T, EObject> work) {
-			return getDocument().tryReadOnly(state -> {
+			return getDocument().tryReadOnly(_ -> {
 				Resource resource = modelElement.eResource();
 				return resource == null ? null : work.exec(modelElement);
 			});

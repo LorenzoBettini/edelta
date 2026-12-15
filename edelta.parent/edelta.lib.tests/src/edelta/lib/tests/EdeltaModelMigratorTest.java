@@ -381,7 +381,7 @@ class EdeltaModelMigratorTest {
 		var changed = new ArrayList<Boolean>();
 		var objects = new ArrayList<EObject>();
 		migrator.transformAttributeValueRule(migrator.isRelatedTo(target),
-			(attribute, object, value) -> {
+			(_, object, value) -> {
 				objects.add(object);
 				values.add(value);
 				var result = value.toString().toUpperCase();
