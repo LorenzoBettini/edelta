@@ -65,10 +65,14 @@ public class EdeltaModelMigrationTrace implements MigrationObserver {
 		latestStage = stage;
 	}
 
+	/** Returns whether this completion still belongs to the current user copy. */
+	boolean isCurrentUserStage(CopyStage stage) {
+		return stage == latestStage && stage.userOperation();
+	}
+
 	@Override
 	public void completed(CopyStage stage) {
-		// A nested callback can supersede this stage before its completion arrives.
-		if (stage != latestStage || !stage.userOperation()) return;
+		if (!isCurrentUserStage(stage)) return;
 		var mappings = new Mappings(stage.objectCopies(), stage.ecoreCopies());
 		var sources = identitySet(stage.sources());
 		var targets = identitySet(stage.targets());

@@ -2,24 +2,42 @@ package edelta.interpreter;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
+import org.eclipse.core.runtime.OperationCanceledException;
+import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.emf.ecore.xmi.XMIResource;
+import org.eclipse.xtext.diagnostics.Severity;
+import org.eclipse.xtext.validation.EObjectDiagnosticImpl;
 import org.eclipse.xtext.nodemodel.util.NodeModelUtils;
 import org.eclipse.xtext.util.CancelIndicator;
 import org.eclipse.xtext.xbase.XAbstractFeatureCall;
 import org.eclipse.xtext.xbase.XBlockExpression;
 import org.eclipse.xtext.xbase.XExpression;
 import org.eclipse.xtext.xbase.interpreter.IEvaluationContext;
+import org.eclipse.xtext.xbase.interpreter.impl.InterpreterCanceledException;
+
+import com.google.inject.Inject;
 
 import edelta.edelta.EdeltaModifyEcoreOperation;
 import edelta.edelta.EdeltaProgram;
 import edelta.edelta.EdeltaTestModels;
+import edelta.interpreter.EdeltaModelPreviewValidator.Input;
+import edelta.interpreter.EdeltaModelPreviewValidator.Observation;
+import edelta.interpreter.EdeltaModelPreviewValidator.Unavailable;
 import edelta.lib.EdeltaDefaultRuntime;
 import edelta.lib.EdeltaModelManager;
 import edelta.lib.EdeltaModelMigrator;
@@ -27,6 +45,9 @@ import edelta.lib.EdeltaRuntime;
 import edelta.resource.EdeltaModelSourceSelector;
 import edelta.resource.derivedstate.EdeltaCopiedEPackagesMap;
 import edelta.resource.derivedstate.EdeltaModelPreview;
+import edelta.resource.derivedstate.EdeltaModelPreview.Model;
+import edelta.resource.derivedstate.EdeltaModelPreview.ValidationIssue;
+import edelta.validation.EdeltaValidator;
 
 /**
  * Interprets an optional model preview with the derived state's exact Ecore copies.
@@ -36,11 +57,21 @@ import edelta.resource.derivedstate.EdeltaModelPreview;
  * @author Lorenzo Bettini
  */
 public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
+	@Inject
+	private EdeltaModelPreviewValidator previewValidator;
+
+	@Inject
+	private EdeltaFinalValidationSource finalSource;
+
+	private CancelIndicator activeIndicator = CancelIndicator.NullImpl;
+	private boolean validationCancelled;
+	private Error validationError;
 	private EdeltaModelSourceSelector.Result selection;
 	private EdeltaModelPreview preview;
 	private EdeltaTestModels declaration;
 	private PreviewMigrator migrator;
 	private EdeltaProgram activeProgram;
+	private ResourceSet evolvingResources;
 	private XExpression activeUserCall;
 	private XExpression migrationExpression;
 	private XBlockExpression lastEvaluatedOperationBody;
@@ -73,7 +104,15 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			return super.createRuntime(copies);
 		}
 		var originals = new EdeltaModelManager();
-		var evolving = new EdeltaModelManager();
+		var evolving = new EdeltaModelManager() {
+			@Override
+			public Resource createModelResource(XMIResource prototype) {
+				var target = super.createModelResource(prototype);
+				// Remember ownership before callbacks or validation inspect attachment.
+				evolvingResources = target.getResourceSet();
+				return target;
+			}
+		};
 		copies.values().stream()
 			.map(copies::getOriginal)
 			.filter(EPackage.class::isInstance)
@@ -105,28 +144,46 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			return;
 		}
 		var finalCopy = false;
+		var validatingFinal = false;
 		activeProgram = program;
 		try {
+			var previousWarnings = List.copyOf(program.eResource().getWarnings());
 			super.evaluateModifyEcoreOperations(program);
-			if (!preview.hasFailures()) {
-				finalCopy = true;
-				copyFailure = null;
-				migrator.copyModels();
-				migrator.checkSourceModel();
-				publishFinalModels();
-			}
+			if (validationError != null) throw validationError;
+			if (preview.hasFailures() || validationCancelled ||
+					interpretationTimedOut(previousWarnings)) return;
+			finalCopy = true;
+			copyFailure = null;
+			migrator.copyModels();
+			migrator.checkSourceModel();
+			var resources = new ArrayList<>(migrator.getEvolvingModelManager().getModelResources());
+			var models = EdeltaModelPreview.associate(selection.selected(), resources);
+			var trace = migrator.trace.snapshot();
+			var expected = evolvingResources;
+			validatingFinal = true;
+			var validation = validateFinalModels(models, expected, trace);
+			if (validation == null) return;
+			validatingFinal = false;
+			preview.setModels(models, expected, validation.errors());
+			preview.setMigrationExpressions(trace);
+			validation.issues().forEach(preview::addValidationIssue);
 		} catch (RuntimeException | Error exception) { // NOSONAR: we want to catch all exceptions, even unchecked ones
-			if (!preview.hasFailures()) {
-				preview.addFailure(new EdeltaModelPreview.Failure(
-					finalCopy ? "FINAL_COPY" : "INTERPRETATION",
-					migrator == null ? fallbackExpression() :
-						migrator.failureExpression(exception, null),
-					failurePath(), exception, failureObjectContext()));
+			if (!preview.hasFailures() && !validatingFinal) {
+				recordPreviewFailure(finalCopy, exception);
 			}
+			if (validationError != null) throw validationError;
 			throw exception;
 		} finally {
 			clearPreviewState();
 		}
+	}
+
+	private void recordPreviewFailure(boolean finalCopy, Throwable exception) {
+		var expression = migrator == null ? fallbackExpression() :
+			migrator.failureExpression(exception, null);
+		preview.addFailure(new EdeltaModelPreview.Failure(
+			finalCopy ? "FINAL_COPY" : "INTERPRETATION", expression,
+			failurePath(), exception, failureObjectContext()));
 	}
 
 	private void clearPreviewState() {
@@ -134,11 +191,14 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			migrator.close();
 			migrator.clearTrace();
 		}
-		if (preview.hasFailures() && migrator != null) {
-			for (var resource : migrator.getEvolvingModelManager().getModelResources()) {
+		if (migrator != null && preview.getModels().isEmpty()) {
+			var resources = migrator.getEvolvingModelManager().getModelResources();
+			for (var resource : resources) {
 				resource.unload();
+				var set = resource.getResourceSet();
+				if (set != null) set.getResources().remove(resource);
 			}
-			migrator.getEvolvingModelManager().clearModels();
+			resources.clear();
 		}
 		for (var resource : selection.resourceSet().getResources()) {
 			resource.unload();
@@ -149,10 +209,13 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 		declaration = null;
 		migrator = null;
 		activeProgram = null;
+		evolvingResources = null;
 		activeUserCall = null;
 		migrationExpression = null;
 		lastEvaluatedOperationBody = null;
 		callbackDepth = 0;
+		validationCancelled = false;
+		validationError = null;
 		failingExpressions.clear();
 		copyFailure = null;
 		sourceViolationExpression = null;
@@ -165,6 +228,8 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			return super.doEvaluate(expression, context, indicator);
 		}
 		var previousCall = activeUserCall;
+		var previousIndicator = activeIndicator;
+		activeIndicator = indicator;
 		if (expression instanceof XBlockExpression body &&
 				body.eContainer() instanceof EdeltaModifyEcoreOperation) {
 			lastEvaluatedOperationBody = body;
@@ -173,7 +238,9 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			activeUserCall = expression;
 		}
 		try {
-			return super.doEvaluate(expression, context, indicator);
+			var result = super.doEvaluate(expression, context, indicator);
+			if (validationCancelled && callbackDepth == 0) throw new InterpreterCanceledException();
+			return result;
 		} catch (RuntimeException | Error exception) { // NOSONAR: we want to catch all exceptions, even unchecked ones
 			if (callbackDepth > 0) {
 				for (var cause = exception; cause != null; cause = cause.getCause()) {
@@ -183,6 +250,7 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			throw exception;
 		} finally {
 			activeUserCall = previousCall;
+			activeIndicator = previousIndicator;
 		}
 	}
 
@@ -202,12 +270,76 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 		return copyFailure != null ? copyFailure.objectContext() : null;
 	}
 
-	private void publishFinalModels() {
-		var resources = new ArrayList<>(migrator.getEvolvingModelManager().getModelResources());
-		preview.setModels(EdeltaModelPreview.associate(selection.selected(), resources));
-		// Only the final copy's identities belong in the outline. Once published,
-		// the migrator's working trace can be discarded in the outer finally block.
-		preview.setMigrationExpressions(migrator.trace.snapshot());
+	private boolean interpretationTimedOut(List<Resource.Diagnostic> previousWarnings) {
+		return activeProgram.eResource().getWarnings().stream().anyMatch(warning ->
+			warning instanceof EObjectDiagnosticImpl issue &&
+			EdeltaValidator.INTERPRETER_TIMEOUT.equals(issue.getCode()) &&
+			!previousWarnings.contains(warning));
+	}
+
+	private record FinalValidation(List<ValidationIssue> issues,
+			Map<EObject, Set<EStructuralFeature>> errors) {}
+
+	/** Returns the final batch, or {@code null} if validation stopped before publication. */
+	private FinalValidation validateFinalModels(List<Model> models,
+			ResourceSet expected, Map<EObject, Map<EStructuralFeature, XExpression>> trace) {
+		var timeout = createTimeoutGuard();
+		FinalValidation validation;
+		try (timeout) {
+			var batch = validateModels(expected, models);
+			var issues = new ArrayList<ValidationIssue>();
+			var errors = new IdentityHashMap<EObject, Set<EStructuralFeature>>();
+			if (batch.unavailable() != null) {
+				issues.add(new ValidationIssue(selectionFallback(), null, batch.unavailable(), true));
+			} else {
+				Set<Resource> selected = Collections.newSetFromMap(new IdentityHashMap<>());
+				models.forEach(model -> selected.add(model.resource()));
+				for (var observation : batch.observations()) {
+					EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
+					var finding = observation.finding();
+					var entry = selection.sourceEntries().get(finding.path());
+					issues.add(new ValidationIssue(finalSource.source(activeProgram, observation,
+						trace, entry), finding, null, true));
+					indexFinalError(observation, selected, errors);
+				}
+			}
+			EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
+			validation = new FinalValidation(issues, errors);
+		} catch (CancellationException | OperationCanceledException _) {
+			validation = null;
+		}
+		if (timeout.timedOut()) {
+			activeProgram.eResource().getWarnings().add(new EdeltaInterpreterDiagnostic(
+				Severity.WARNING, EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION_TIMEOUT,
+				"Timeout while validating the final model preview.", selectionFallback(), null, -1,
+				new String[0]));
+			return null; // NOSONAR: an empty batch means validation succeeded without findings.
+		}
+		return validation;
+	}
+
+	private void indexFinalError(Observation observation, Set<Resource> selected,
+			Map<EObject, Set<EStructuralFeature>> errors) {
+		var owner = observation.object();
+		if (observation.finding().severity() != Diagnostic.ERROR || owner == null ||
+				!selected.contains(owner.eResource())) return;
+		var features = errors.computeIfAbsent(owner,
+			_ -> Collections.newSetFromMap(new IdentityHashMap<>()));
+		var feature = observation.feature();
+		if (feature != null) features.add(feature);
+	}
+
+	private EdeltaModelPreviewValidator.Batch validateModels(ResourceSet expected, List<Model> models) {
+		var inputs = models.stream().map(model -> new Input(model.sourcePath(), model.resource()))
+			.toList();
+		var batch = previewValidator.validate(expected, inputs, activeIndicator::isCanceled);
+		EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
+		return batch;
+	}
+
+	private EObject selectionFallback() {
+		var selected = selection.selected();
+		return selected.size() == 1 ? selected.getFirst().entry() : declaration;
 	}
 
 	/**
@@ -229,13 +361,81 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 
 	/** Records callback failures before Xbase or the safe interpreter can recover. */
 	private class PreviewMigrator extends EdeltaModelMigrator {
+		private final PreviewObserver observer = new PreviewObserver();
 		private final EdeltaModelMigrationTrace trace =
 			new EdeltaModelMigrationTrace(() -> migrationExpression);
 
 		private PreviewMigrator(EdeltaModelManager originals, EdeltaModelManager evolving,
 				EdeltaCopiedEPackagesMap copies) {
 			super(originals, evolving, copies.getOriginalToCopyMap());
-			setMigrationObserver(trace);
+			setMigrationObserver(observer);
+		}
+
+		private final class PreviewObserver implements MigrationObserver {
+			private ResourceSet expectedTargets;
+
+			@Override
+			public void copied(CopyStage stage) {
+				trace.copied(stage);
+				expectedTargets = stage.userOperation() ? evolvingResources : null;
+			}
+
+			@Override
+			public void completed(CopyStage stage) {
+				var current = trace.isCurrentUserStage(stage);
+				trace.completed(stage);
+				if (!current || validationCancelled) return;
+				try {
+					EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
+					validateTargets(stage);
+				} catch (CancellationException | OperationCanceledException _) {
+					// Finish the successful migration's bookkeeping before Xbase handles cancellation.
+					validationCancelled = true;
+				} catch (Error error) { // NOSONAR: we need to catch also Error
+					// Preserve the original error across Xbase's reflective invocation.
+					validationError = error;
+					throw error;
+				}
+			}
+
+			private void validateTargets(CopyStage stage) {
+				List<Model> models;
+				try {
+					models = EdeltaModelPreview.associate(selection.selected(), stage.targets());
+				} catch (IllegalStateException _) {
+					recordUnavailable(Unavailable.RESOURCES);
+					return;
+				}
+				var batch = validateModels(expectedTargets, models);
+				if (batch.unavailable() != null) {
+					recordUnavailable(batch.unavailable());
+				} else {
+					for (var observation : batch.observations()) {
+						var finding = observation.finding();
+						var entry = selection.sourceEntries().get(finding.path());
+						preview.addValidationIssue(new ValidationIssue(validationSource(entry),
+							finding, null, false));
+					}
+				}
+			}
+
+			private void recordUnavailable(Unavailable reason) {
+				EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
+				preview.addValidationIssue(new ValidationIssue(validationSource(selectionFallback()),
+					null, reason, false));
+			}
+
+			private EObject validationSource(EObject fallback) {
+				if (migrationExpression != null) return migrationExpression;
+				var operation = userMigrationExpression(activeProgram, lastEvaluatedOperationBody);
+				return operation != null ? operation : fallback;
+			}
+
+			@Override
+			public void lineageInvalidated() {
+				expectedTargets = null;
+				trace.lineageInvalidated();
+			}
 		}
 
 		private void clearTrace() {

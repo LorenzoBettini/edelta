@@ -34,6 +34,11 @@ public final class EdeltaInterpreterTimeoutGuard extends TimerTask implements Au
 		}
 	}
 
+	/** Returns whether this guard delivered an interrupt. Read after closing the guard. */
+	public synchronized boolean timedOut() {
+		return timedOut;
+	}
+
 	/** Cancels the timer and consumes its interrupt without clearing an earlier one. */
 	@Override
 	public synchronized void close() {

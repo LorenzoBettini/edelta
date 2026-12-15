@@ -2,10 +2,12 @@ package edelta.resource.derivedstate;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EStructuralFeature;
@@ -14,6 +16,8 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.xtext.xbase.XExpression;
 
 import edelta.edelta.EdeltaTestModelPath;
+import edelta.interpreter.EdeltaModelPreviewValidator.Finding;
+import edelta.interpreter.EdeltaModelPreviewValidator.Unavailable;
 import edelta.resource.EdeltaModelSourceSelector;
 
 /**
@@ -35,9 +39,15 @@ public class EdeltaModelPreview {
 		}
 	}
 
+	/** One validation observation and its source element in the preview program. */
+	public record ValidationIssue(EObject source, Finding finding, Unavailable unavailable, boolean finalPhase) {}
+
+	private final List<ValidationIssue> validationIssues = new ArrayList<>();
+
 	private List<Model> models = List.of();
 	private final List<Failure> failures = new ArrayList<>();
 	private ResourceSet finalResourceSet;
+	private Map<EObject, Set<EStructuralFeature>> finalErrors = Collections.emptyMap();
 	private final Map<EObject, Map<EStructuralFeature, XExpression>> migrationExpressions =
 		new IdentityHashMap<>();
 
@@ -82,6 +92,16 @@ public class EdeltaModelPreview {
 		return List.copyOf(failures);
 	}
 
+	/** @return an immutable snapshot of validation issues */
+	public List<ValidationIssue> getValidationIssues() {
+		return List.copyOf(validationIssues);
+	}
+
+	/** Records an observation after a successful stage or final copy. */
+	public void addValidationIssue(ValidationIssue issue) {
+		validationIssues.add(issue);
+	}
+
 	/** @return whether a failure prevents a complete preview */
 	public boolean hasFailures() {
 		return !failures.isEmpty();
@@ -103,11 +123,40 @@ public class EdeltaModelPreview {
 	 * @param models final resources paired with their source declarations
 	 */
 	public void setModels(List<Model> models) {
+		setModels(models, models.isEmpty() ? null : models.getFirst().resource().getResourceSet());
+	}
+
+	/** Takes ownership of the final output and its original private resource set. */
+	public void setModels(List<Model> models, ResourceSet owner) {
+		setModels(models, owner, Collections.emptyMap());
+	}
+
+	/**
+	 * Takes ownership of the final output and the validated error identities.
+	 *
+	 * @param models the final model resources and their source declarations
+	 * @param owner the private final resource set
+	 * @param errors a locally built identity index for these models, relinquished by the caller
+	 */
+	public void setModels(List<Model> models, ResourceSet owner,
+			Map<EObject, Set<EStructuralFeature>> errors) {
 		if (hasFailures()) {
 			throw new IllegalStateException("Cannot publish a failed model preview");
 		}
 		this.models = List.copyOf(models);
-		finalResourceSet = models.getFirst().resource().getResourceSet();
+		finalResourceSet = owner;
+		finalErrors = errors;
+	}
+
+	/** @return whether a final error directly identifies this exact object */
+	public boolean hasFinalError(EObject object) {
+		return finalErrors.containsKey(object);
+	}
+
+	/** @return whether a final error directly identifies this exact object and feature */
+	public boolean hasFinalError(EObject object, EStructuralFeature feature) {
+		var features = finalErrors.get(object);
+		return features != null && features.contains(feature);
 	}
 
 	/**
@@ -147,6 +196,9 @@ public class EdeltaModelPreview {
 
 	/** Unloads the private final resource set and drops all preview references. */
 	public void clear() {
+		for (var model : models) {
+			if (model.resource().getResourceSet() == null) model.resource().unload();
+		}
 		if (finalResourceSet != null) {
 			for (var resource : List.copyOf(finalResourceSet.getResources())) {
 				resource.unload();
@@ -154,8 +206,10 @@ public class EdeltaModelPreview {
 			finalResourceSet.getResources().clear();
 		}
 		models = List.of();
+		finalErrors = Collections.emptyMap();
 		migrationExpressions.clear();
 		failures.clear();
+		validationIssues.clear();
 		finalResourceSet = null;
 	}
 }

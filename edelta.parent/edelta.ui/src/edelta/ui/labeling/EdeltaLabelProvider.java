@@ -7,6 +7,7 @@ import org.eclipse.emf.ecore.ENamedElement;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.edit.ui.provider.AdapterFactoryLabelProvider;
+import org.eclipse.jface.preference.JFacePreferences;
 import org.eclipse.jface.resource.ImageDescriptor;
 import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.viewers.StyledString;
@@ -41,6 +42,17 @@ public class EdeltaLabelProvider extends XbaseWithAnnotationsLabelProvider {
 		@Override
 		public void applyStyles(final TextStyle textStyle) {
 			textStyle.font = JFaceResources.getFontRegistry().getBold("Edelta");
+		}
+	};
+
+	private static final Styler ERROR_FOREGROUND_STYLER =
+		StyledString.createColorRegistryStyler(JFacePreferences.ERROR_COLOR, null);
+
+	private static final Styler BOLD_ERROR_STYLER = new Styler() {
+		@Override
+		public void applyStyles(TextStyle textStyle) {
+			BOLD_FONT_STYLER.applyStyles(textStyle);
+			ERROR_FOREGROUND_STYLER.applyStyles(textStyle);
 		}
 	};
 
@@ -83,6 +95,12 @@ public class EdeltaLabelProvider extends XbaseWithAnnotationsLabelProvider {
 	/** Applies the same bold style to a changed outline property. */
 	public Object propertyText(String label, boolean changed) {
 		return changed ? new StyledString(label, BOLD_FONT_STYLER) : label;
+	}
+
+	/** Styles a preview label using independent change evidence and final error identity. */
+	public Object propertyText(String label, boolean changed, boolean invalid) {
+		if (!invalid) return propertyText(label, changed);
+		return new StyledString(label, changed ? BOLD_ERROR_STYLER : ERROR_FOREGROUND_STYLER);
 	}
 
 	private JvmOperation inferredJavaMethod(final EObject e) {

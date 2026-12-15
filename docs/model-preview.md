@@ -47,10 +47,11 @@ malformed, or un-loadable explicitly declared inputs are reported on their
 quoted path. A preview with an input failure is not published.
 
 Resources selected together share a resource set, so references between
-selected XMI files can resolve. A resource outside the selected set is not
-automatically loaded to follow a reference. Relative `xsi:schemaLocation`
-values in XMI are supported when their Ecore locations are available relative
-to the model file or the imported package is already available.
+selected XMI files can resolve. Migration follows the usual EMF copying and
+resolution behavior. The validation described below only checks the
+selected graph. Relative `xsi:schemaLocation` values in XMI are supported when
+their Ecore locations are available relative to the model file or the imported
+package is already available.
 
 ## Viewing the result
 
@@ -74,6 +75,19 @@ resource for each selected input. All roots remain in their original order.
 The tree shows the final containment hierarchy and model-property rows.
 Attributes and non-containment references appear as values; reference values
 are not expanded as children.
+
+Bold labels identify directly evidenced changes. The workbench's error color
+marks final EMF errors whose exact model object is known. When the error also
+identifies a feature, the outline colors that object's corresponding property
+row if it is displayed. Object-only errors and errors on containment or
+container features color just the directly affected object. A label can be
+both bold and red.
+
+The color does not propagate to ancestors, other instances, or referenced
+objects. Intermediate findings and final warnings do not add red styling.
+An error without a trustworthy object identity still appears in the editor.
+A label without red can also mean validation was unavailable or the error
+could not be located in the outline.
 
 Selecting the section goes to the `testmodels` block; selecting a resource
 goes to the quoted path that selected it.
@@ -116,11 +130,47 @@ It returns the last proven value-changing expression for a final preview
 object/feature pair, or `null` when none is available. The preview owns these
 tokens only until its derived state is discarded.
 
-The preview shows only the final state after all applicable migration
-callbacks. Intermediate snapshots, diffs, and automatic validation of evolved
-models are not provided. If a migration or final copy fails, no partial model
-preview is published; the error is attached to the relevant transformation
-source when available.
+The outline shows the final state after all applicable migration callbacks.
+If a migration or final copy fails, the preview reports an error on the
+relevant transformation and withholds the partial result.
+
+## Model validation
+
+After a migration rule completes, the preview checks the current test models
+against standard EMF constraints such as required features and multiplicity.
+This runs after reference copying and any `postCopy` repair. Findings appear
+as warnings on the enclosing `modelMigration` expression or library call,
+with the enclosing operation or declaring input as a fallback. These warnings
+describe the completed stage and stay visible if a later rule repairs the model.
+
+The preview checks the final evolved models once more after the final copy and
+source-model check succeed. This includes automatic migration without a
+`modelMigration` block. Final EMF errors appear as editor errors and final EMF
+warnings appear as warnings. Both leave the final model inspectable in the
+outline. A persistent violation can appear in both phases because each message
+describes a different point in the migration.
+
+Final findings identify the input file and use an active source expression when
+the preview has evidence about the affected property. A relevant bound change
+takes precedence over a recorded migration that removed the required value.
+When the evidence only locates an enclosing operation, the finding points there.
+Otherwise it points to the declaring input. These locations describe relevant
+edits and the messages describe the observed model state.
+
+Validation supports ordinary dynamic EMF models with unambiguous attached
+resources and references entirely within the selected graph, including links
+between selected files. Proxies, external targets, ambiguous resources,
+custom validators, and unsupported settings cause a phase-specific
+validation-skipped warning. A recoverable validator failure also skips that
+phase. The check inspects the full graph before running EMF validation and
+leaves proxy references and external resources untouched.
+
+Each completed stage and the final check add a graph inspection and an EMF
+validation traversal. Cancellation is checked during inspection and around
+each root. The final validation pass uses the interpreter's timeout setting.
+A check already running on a large root can delay cancellation or timeout
+reporting until EMF returns. Cancelled or timed-out final validation discards
+its findings and the pending preview.
 
 Preview requires at least one `modifyEcore` operation. Programs containing
 only `migrate` declarations do not currently produce a model preview. Changes

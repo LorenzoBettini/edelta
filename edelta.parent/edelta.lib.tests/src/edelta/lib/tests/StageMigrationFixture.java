@@ -3,6 +3,7 @@ package edelta.lib.tests;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EAttribute;
@@ -52,12 +53,17 @@ final class StageMigrationFixture {
 	final List<CopyStage> completed = new ArrayList<>();
 	final List<Boolean> invalidations = new ArrayList<>();
 	final EdeltaModelMigrator migrator;
+	Consumer<CopyStage> onCompletion = _ -> {};
 
 	StageMigrationFixture() {
 		this(false);
 	}
 
 	StageMigrationFixture(boolean withTag) {
+		this(withTag, _ -> {});
+	}
+
+	StageMigrationFixture(boolean withTag, Consumer<StageMigrationFixture> prepareSource) {
 		epackage.setName("probe");
 		epackage.setNsPrefix("probe");
 		epackage.setNsURI("urn:edelta:stage-probe");
@@ -88,6 +94,7 @@ final class StageMigrationFixture {
 			model.getContents().add(index == 0 ? first : second);
 			originals.getModelResources().add(model);
 		}
+		prepareSource.accept(this);
 		migrator = new EdeltaModelMigrator(originals) {
 			{
 				setMigrationObserver(new MigrationObserver() {
@@ -97,6 +104,7 @@ final class StageMigrationFixture {
 					}
 					@Override public void completed(CopyStage stage) {
 						completed.add(stage);
+						onCompletion.accept(stage);
 					}
 					@Override public void lineageInvalidated() { invalidations.add(true); }
 				});

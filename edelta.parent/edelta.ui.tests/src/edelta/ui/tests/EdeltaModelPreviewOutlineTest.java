@@ -5,11 +5,16 @@ import static org.eclipse.xtext.ui.testing.util.IResourcesSetupUtil.createFile;
 import static org.eclipse.xtext.ui.testing.util.IResourcesSetupUtil.waitForBuild;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.core.resources.IFile;
+import org.eclipse.core.resources.IMarker;
+import org.eclipse.core.resources.IResource;
+import org.eclipse.core.runtime.CoreException;
+import org.eclipse.core.runtime.NullProgressMonitor;
 import org.eclipse.core.runtime.Platform;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
@@ -18,6 +23,8 @@ import org.eclipse.emf.ecore.EcorePackage;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.jface.action.ActionContributionItem;
 import org.eclipse.jface.action.IAction;
+import org.eclipse.jface.preference.JFacePreferences;
+import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.jface.viewers.ILabelProvider;
 import org.eclipse.jface.viewers.StyledString;
 import org.eclipse.jface.viewers.TreeSelection;
@@ -35,6 +42,7 @@ import org.eclipse.xtext.ui.PluginImageHelper;
 import org.eclipse.xtext.ui.editor.XtextEditor;
 import org.eclipse.xtext.ui.editor.outline.IOutlineNode;
 import org.eclipse.xtext.ui.editor.outline.impl.OutlineNodeElementOpener;
+import org.eclipse.xtext.ui.editor.outline.impl.OutlineNodeLabelProvider;
 import org.eclipse.xtext.ui.editor.outline.impl.OutlinePage;
 import org.eclipse.xtext.xbase.XbaseFactory;
 import org.junit.BeforeClass;
@@ -45,6 +53,7 @@ import com.google.inject.Inject;
 
 import edelta.edelta.EdeltaProgram;
 import edelta.resource.derivedstate.EdeltaDerivedStateHelper;
+import edelta.resource.derivedstate.EdeltaModelPreview;
 import edelta.ui.internal.EdeltaActivator;
 import edelta.ui.outline.EdeltaModelOutlineStyling;
 import edelta.ui.outline.EdeltaOutlineTreeProvider.EcoreOutlineNode;
@@ -1139,6 +1148,181 @@ public class EdeltaModelPreviewOutlineTest extends CustomAbstractEditorTest {
 	}
 
 	@Test
+	public void finalErrorMarkerKeepsThePreviewInspectableAndClearsAfterRepair() throws Exception {
+		var change = "ecoreref(Root.link).lowerBound = 1";
+		var source = """
+			metamodel "preview"
+			testmodels { "model/EmptyId.xmi" "model/Preview.xmi" }
+			modifyEcore evolve epackage preview {
+				%s
+				ecoreref(Root.links).name = "related"
+			}
+			""".formatted(change);
+		var invalid = createFile(PROJECT + "/src/FinalValidation.edelta", source);
+		try {
+			waitForBuild();
+			editor = openEditor(invalid);
+			outline = editor.getAdapter(OutlinePage.class);
+			waitForEventProcessing();
+			var group = awaitNode(ModelGroupOutlineNode.class, "Evolved test models");
+			var model = child(group, ModelResourceOutlineNode.class, "EmptyId.xmi");
+			var object = child(model, ModelObjectOutlineNode.class, "Root");
+			var link = child(object, ModelPropertyOutlineNode.class, "link [1..1] = <unset>");
+			assertPreviewStyle(object, true, true);
+			assertPreviewStyle(link, true, true);
+			var viewer = outline.getTreeViewer();
+			viewer.reveal(link);
+			var item = treeItem(viewer.getTree().getItems(), link);
+			then(item).isNotNull();
+			then(item.getText()).isEqualTo(link.getText().toString());
+			assertPreviewStyle(child(object, ModelPropertyOutlineNode.class, "related [0..*] = []"),
+				true, false);
+			assertPreviewStyle(child(object, ModelPropertyOutlineNode.class, "id = \"\""),
+				false, false);
+			assertPreviewStyle(group, false, false);
+			assertPreviewStyle(model, false, false);
+			var valid = child(child(group, ModelResourceOutlineNode.class, "Preview.xmi"),
+				ModelObjectOutlineNode.class, "Root #root1");
+			assertPreviewStyle(valid, true, false);
+			assertPreviewStyle(child(valid, ModelPropertyOutlineNode.class,
+				"link [1..1] = Child alpha (#//@children.0)"), true, false);
+			assertFinalErrorMarker(invalid, source.indexOf(change), change.length());
+			assertNavigation(link, source.indexOf("lowerBound = 1"));
+			var oldRoot = root();
+			var repaired = source.replace("lowerBound = 1", "lowerBound = 0");
+			editor.getInternalSourceViewer().getDocument().set(repaired);
+			editor.doSave(new NullProgressMonitor());
+			waitForBuild();
+			awaitReplacedRoot(oldRoot);
+			then(finalValidationMarkers(invalid)).isEmpty();
+			var rebuilt = awaitNode(ModelGroupOutlineNode.class, "Evolved test models");
+			var toggle = sectionAction("Evolved test models");
+			if (!toggle.getAction().isChecked()) click(toggle);
+			var fresh = child(child(rebuilt, ModelResourceOutlineNode.class, "EmptyId.xmi"),
+				ModelObjectOutlineNode.class, "Root");
+			then(fresh).isNotSameAs(object);
+			assertPreviewStyle(fresh, true, false);
+			var repairedLink = child(fresh, ModelPropertyOutlineNode.class, "link [0..1] = <unset>");
+			assertPreviewStyle(repairedLink, false, false);
+			assertNavigation(repairedLink, repaired, "\"model/EmptyId.xmi\"");
+			var related = child(fresh, ModelPropertyOutlineNode.class, "related [0..*] = []");
+			assertPreviewStyle(related, true, false);
+			assertNavigation(related, repaired.indexOf("name = \"related\""));
+		} finally {
+			invalid.delete(true, new NullProgressMonitor());
+		}
+	}
+
+	private void assertFinalErrorMarker(IFile file, int offset, int length) throws CoreException {
+		then(finalValidationMarkers(file)).singleElement().satisfies(marker -> {
+			then(marker.getAttribute(IMarker.SEVERITY, -1)).isEqualTo(IMarker.SEVERITY_ERROR);
+			then(marker.getAttribute(IMarker.CHAR_START, -1)).isEqualTo(offset);
+			then(marker.getAttribute(IMarker.CHAR_END, -1)).isEqualTo(offset + length);
+		});
+	}
+
+	private List<IMarker> finalValidationMarkers(IFile file) throws CoreException {
+		return Arrays.stream(file.findMarkers(IMarker.PROBLEM, true, IResource.DEPTH_ZERO))
+			.filter(marker -> marker.getAttribute(IMarker.MESSAGE, "").contains("after final evolution"))
+			.toList();
+	}
+
+	@Test
+	public void onlyTheDirectlyInvalidChildAndPropertyUseTheErrorColor() throws Exception {
+		var model = createFile(PROJECT + "/model/InvalidChild.xmi", """
+			<preview:Root xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI"
+			 xmlns:preview="http://preview.example" id="parent" link="//@children.0">
+			 <children/>
+			 <children name="sibling"/>
+			</preview:Root>
+			""");
+		var source = """
+			metamodel "preview"
+			testmodels { "model/InvalidChild.xmi" }
+			modifyEcore evolve epackage preview {
+				ecoreref(Child.name).lowerBound = 1
+			}
+			""";
+		try {
+			replaceOutline(source);
+			var parent = awaitNode(ModelObjectOutlineNode.class, "Root #parent");
+			var invalid = child(parent, ModelObjectOutlineNode.class, "Child");
+			assertPreviewStyle(invalid, false, true);
+			var property = child(invalid, ModelPropertyOutlineNode.class, "name = <unset>");
+			assertPreviewStyle(property, false, true);
+			assertNavigation(property, source, "\"model/InvalidChild.xmi\"");
+			assertPreviewStyle(parent, false, false);
+			assertPreviewStyle(child(parent, ModelPropertyOutlineNode.class,
+				"link [0..1] = Child (#//@children.0)"), false, false);
+			var sibling = child(parent, ModelObjectOutlineNode.class, "Child sibling");
+			assertPreviewStyle(sibling, false, false);
+			assertPreviewStyle(child(sibling, ModelPropertyOutlineNode.class, "name = \"sibling\""),
+				false, false);
+
+			replaceOutline(source.replace("Child.name", "Root.empty"));
+			var owner = awaitNode(ModelObjectOutlineNode.class, "Root #parent");
+			assertPreviewStyle(owner, false, true);
+			then(owner.getChildren()).noneMatch(node -> node.getText().toString().startsWith("empty"));
+			for (var node : owner.getChildren()) assertPreviewStyle(node, false, false);
+		} finally {
+			model.delete(true, new NullProgressMonitor());
+		}
+	}
+
+	@Test
+	public void intermediateOnlyAndUnavailableValidationKeepOrdinaryForeground() {
+		var source = """
+			metamodel "preview"
+			testmodels { "model/EmptyId.xmi" }
+			modifyEcore evolve epackage preview {
+				val link = ecoreref(Root.link)
+				link.lowerBound = 1
+				%s
+			}
+			""";
+		replaceOutline(source.formatted("""
+			modelMigration[copyRule([false], [feature, oldObj, newObj | {}])]
+			link.lowerBound = 0
+			"""));
+		var repaired = awaitNode(ModelObjectOutlineNode.class, "Root");
+		assertPreviewStyle(repaired, false, false);
+		assertPreviewStyle(child(repaired, ModelPropertyOutlineNode.class, "link [0..1] = <unset>"),
+			false, false);
+		then(preview().getValidationIssues()).singleElement().satisfies(issue -> {
+			then(issue.finalPhase()).isFalse();
+			then(issue.finding()).isNotNull();
+		});
+
+		var unavailable = source.formatted("""
+			org.eclipse.emf.ecore.util.EcoreUtil.setValidationDelegates(
+				getEPackage("preview"), #["urn:preview:unsupported"])
+			""");
+		replaceOutline(unavailable);
+		var object = awaitNode(ModelObjectOutlineNode.class, "Root");
+		assertPreviewStyle(object, true, false);
+		assertPreviewStyle(child(object, ModelPropertyOutlineNode.class, "link [1..1] = <unset>"),
+			true, false);
+		then(preview().getValidationIssues()).singleElement().satisfies(issue -> {
+			then(issue.finalPhase()).isTrue();
+			then(issue.unavailable()).isNotNull();
+		});
+
+		replaceOutline(unavailable.replace("testmodels { \"model/EmptyId.xmi\" }", ""));
+		then(findNode(root(), ModelGroupOutlineNode.class, "Evolved test models")).isNull();
+		then(sectionAction("Evolved test models").getAction().isEnabled()).isFalse();
+	}
+
+	private void replaceOutline(String source) {
+		var oldRoot = root();
+		editor.getInternalSourceViewer().getDocument().set(source);
+		awaitReplacedRoot(oldRoot);
+	}
+
+	private EdeltaModelPreview preview() {
+		return editor.getDocument().readOnly(derivedStateHelper::getModelPreview);
+	}
+
+	@Test
 	public void removingProgramClearsPreviewSection() {
 		// Clear the editor and wait for the outline to replace the old preview tree.
 		awaitNode(ModelGroupOutlineNode.class, "Evolved test models");
@@ -1171,6 +1355,25 @@ public class EdeltaModelPreviewOutlineTest extends CustomAbstractEditorTest {
 		} else {
 			then(node.getText()).isNotInstanceOf(StyledString.class);
 		}
+	}
+
+	private void assertPreviewStyle(IOutlineNode node, boolean bold, boolean invalid) {
+		var provider = (OutlineNodeLabelProvider) outline.getTreeViewer().getLabelProvider();
+		var styled = provider.getStyledStringProvider().getStyledText(node);
+		then(styled.getString()).isEqualTo(node.getText().toString());
+		if (!bold && !invalid) {
+			then(styled.getStyleRanges()).isEmpty();
+			return;
+		}
+		var font = bold ? JFaceResources.getFontRegistry().getBold("Edelta") : null;
+		var foreground = JFaceResources.getColorRegistry().get(JFacePreferences.ERROR_COLOR);
+		then(foreground).isNotNull();
+		then(styled.getStyleRanges()).singleElement().satisfies(range -> {
+			then(range.start).isZero();
+			then(range.length).isEqualTo(styled.length());
+			then(range.font).isSameAs(font);
+			then(range.foreground).isSameAs(invalid ? foreground : null);
+		});
 	}
 
 	private void assertNavigation(IOutlineNode node, String source, String selectedText) {

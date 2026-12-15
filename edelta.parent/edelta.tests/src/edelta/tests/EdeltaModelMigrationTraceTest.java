@@ -2,13 +2,17 @@ package edelta.tests;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.eclipse.emf.common.util.Diagnostic;
+import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EcoreFactory;
 import org.eclipse.emf.ecore.EcorePackage;
@@ -16,11 +20,15 @@ import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.impl.DynamicEObjectImpl;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.impl.ResourceImpl;
+import org.eclipse.emf.ecore.util.Diagnostician;
+import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
 import org.eclipse.xtext.xbase.XExpression;
 import org.eclipse.xtext.xbase.XbaseFactory;
 import org.junit.Test;
 
 import edelta.interpreter.EdeltaModelMigrationTrace;
+import edelta.lib.EdeltaModelManager;
+import edelta.lib.EdeltaModelMigrator;
 import edelta.lib.EdeltaModelMigrator.CopyStage;
 
 /**
@@ -31,6 +39,135 @@ import edelta.lib.EdeltaModelMigrator.CopyStage;
 public class EdeltaModelMigrationTraceTest {
 	private record Stage(Resource resource, EClass type, EAttribute attribute, EReference link,
 			EObject first, EObject second) {}
+
+	@Test
+	public void nestedCompletionSkipsDetachedTargetsAndValidationPreservesTraceTokens() {
+		for (var nested : List.of(false, true)) {
+			var baseline = runStages(nested, false);
+			var validated = runStages(nested, true);
+			assertThat(validated.accepted()).isEqualTo(baseline.accepted()).isEqualTo(1);
+			assertThat(validated.acceptedTargets()).isEqualTo(baseline.acceptedTargets())
+				.isEqualTo(nested ? 2 : 1);
+			assertThat(validated.detached()).isEqualTo(baseline.detached())
+				.isEqualTo(nested ? 1 : 0);
+			assertThat(validated.changedTargets()).isEqualTo(baseline.changedTargets())
+				.isEqualTo(1);
+			assertThat(validated.finalValues()).isEqualTo(baseline.finalValues());
+			assertThat(validated.finalTokens()).isEqualTo(baseline.finalTokens());
+			if (nested) {
+				assertThat(validated.finalValues()).isEmpty();
+				assertThat(validated.finalTokens()).isZero();
+			} else {
+				assertThat(validated.finalValues()).containsExactly("changed", "original");
+				assertThat(validated.finalTokens()).isEqualTo(1);
+			}
+		}
+	}
+
+	private record TraceResult(int accepted, int acceptedTargets, int detached, int changedTargets,
+			List<Object> finalValues, int finalTokens) {}
+
+	private TraceResult runStages(boolean nested, boolean validate) {
+		var source = stage("original", "original");
+		var pkg = source.type().getEPackage();
+		pkg.setName("trace");
+		pkg.setNsPrefix("trace");
+		pkg.setNsURI("urn:edelta:trace");
+		source.type().setName("Node");
+		pkg.eResource().setURI(URI.createURI("memory:/trace.ecore"));
+		source.link().setLowerBound(1);
+		var originals = new EdeltaModelManager();
+		originals.getEcoreResources().add(pkg.eResource());
+		var xmi = new XMIResourceImpl(URI.createURI("memory:/trace.xmi"));
+		xmi.getContents().addAll(List.of(source.first(), source.second()));
+		originals.getModelResources().add(xmi);
+		var ecoreOwner = new EdeltaModelManager();
+		var copies = ecoreOwner.copyEcores(originals);
+		var evolving = new EdeltaModelManager();
+		evolving.loadEPackage((EPackage) copies.get(pkg));
+		var token = XbaseFactory.eINSTANCE.createXStringLiteral();
+		var observer = new ValidatingTrace(new EdeltaModelMigrationTrace(() -> token), validate);
+		try (var migrator = new EdeltaModelMigrator(originals, evolving, copies) {
+			{
+				setMigrationObserver(observer);
+			}
+		}) {
+			var value = migrator.getMigrated(source.attribute());
+			Runnable change = () -> {
+				var target = observer.latest.objectCopies().get(source.first());
+				assertThat(target.eClass()).isSameAs(copies.get(source.type()));
+				target.eSet(value, "changed");
+			};
+			migrator.copyRule(_ -> false, (_, _, _) -> {}, () -> {
+				if (nested) migrator.copyRule(_ -> false, (_, _, _) -> {}, change);
+				else change.run();
+			});
+			migrator.copyModels();
+			var values = new ArrayList<Object>();
+			for (var resource : migrator.getEvolvingModelManager().getModelResources()) {
+				for (var root : resource.getContents()) {
+					values.add(root.eGet(value));
+				}
+			}
+			var tokens = observer.trace.snapshot();
+			assertThat(tokens.values()).allSatisfy(entries ->
+				assertThat(entries).containsOnlyKeys(value).containsValue(token));
+			return new TraceResult(observer.accepted, observer.acceptedTargets, observer.detached,
+				observer.changedTargets, values, tokens.size());
+		}
+	}
+
+	private static final class ValidatingTrace implements EdeltaModelMigrator.MigrationObserver {
+		private final EdeltaModelMigrationTrace trace;
+		private final boolean validate;
+		private CopyStage latest;
+		private int accepted;
+		private int acceptedTargets;
+		private int detached;
+		private int changedTargets;
+
+		private ValidatingTrace(EdeltaModelMigrationTrace trace, boolean validate) {
+			this.trace = trace;
+			this.validate = validate;
+		}
+
+		@Override
+		public void copied(CopyStage stage) {
+			latest = stage;
+			trace.copied(stage);
+		}
+
+		@Override
+		public void completed(CopyStage stage) {
+			trace.completed(stage);
+			if (stage != latest || !stage.userOperation()) {
+				assertThat(stage.targets()).allSatisfy(resource ->
+					assertThat(resource.getResourceSet()).isNull());
+				detached++;
+				return;
+			}
+			latest = null;
+			accepted++;
+			acceptedTargets += stage.targets().size();
+			assertThat(stage.targets()).allSatisfy(resource ->
+				assertThat(resource.getResourceSet()).isNotNull());
+			changedTargets += trace.snapshot().size();
+			if (validate) {
+				for (var resource : stage.targets()) {
+					for (var root : resource.getContents()) {
+						assertThat(Diagnostician.INSTANCE.validate(root).getSeverity())
+							.isEqualTo(Diagnostic.ERROR);
+					}
+				}
+			}
+		}
+
+		@Override
+		public void lineageInvalidated() {
+			latest = null;
+			trace.lineageInvalidated();
+		}
+	}
 
 	@Test
 	public void equalCopyRulePreservesEarlierChange() {

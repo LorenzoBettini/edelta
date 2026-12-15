@@ -22,6 +22,7 @@ import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.impl.ResourceImpl;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
+import org.eclipse.xtext.diagnostics.Severity;
 import org.eclipse.xtext.resource.DerivedStateAwareResource;
 import org.eclipse.xtext.nodemodel.util.NodeModelUtils;
 import org.eclipse.xtext.nodemodel.impl.NodeModelBuilder;
@@ -367,6 +368,49 @@ public class EdeltaModelPreviewIntegrationTest extends EdeltaAbstractTest {
 		assertThat(semanticSnapshot(model))
 			.isEqualTo(semanticSnapshot(modelRoot(engineManager, "MyRoot.xmi")));
 		assertThat(Files.readString(rootFile)).isEqualToNormalizingNewlines(sourceText);
+	}
+
+	@Test
+	public void compiledRefactoringWarningUsesTheCallWithMultipleSelectedFiles() throws Exception {
+		var root = projectWithModels();
+		Files.createDirectories(root.resolve("models/other"));
+		var original = root.resolve("models/MyClass.xmi");
+		var second = root.resolve("models/other/MyClass.xmi");
+		Files.writeString(second, Files.readString(original)
+			.replace("myClassStringAttribute=\"My Attribute Value\"", ""));
+		var call = "refactorings.changeToSingle(ecoreref(MyRoot.myReferences))";
+		var source = """
+			import edelta.refactorings.lib.EdeltaRefactorings
+			metamodel "mypackage"
+			metamodel "ecore"
+			testmodels { "models/MyRoot.xmi" "models/MyClass.xmi" "models/other/MyClass.xmi" }
+			use EdeltaRefactorings as extension refactorings
+			modifyEcore evolve epackage mypackage {
+				ecoreref(MyClass.myClassStringAttribute).lowerBound = 1
+				%s
+			}
+			""".formatted(call);
+		var program = parse(root, true, source);
+		assertThat(validationTestHelper.validate(program)).filteredOn(issue ->
+			EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(issue.getCode())).singleElement()
+			.satisfies(issue -> {
+				assertThat(issue.getSeverity()).isEqualTo(Severity.WARNING);
+				assertThat(issue.getOffset()).isEqualTo(source.indexOf(call));
+				assertThat(issue.getLength()).isEqualTo(call.length());
+				assertThat(issue.getMessage()).contains("models/other/MyClass.xmi");
+			});
+		var bound = "ecoreref(MyClass.myClassStringAttribute).lowerBound = 1";
+		assertThat(validationTestHelper.validate(program)).filteredOn(issue ->
+			EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION.equals(issue.getCode())).singleElement()
+			.satisfies(issue -> {
+				assertThat(issue.getSeverity()).isEqualTo(Severity.ERROR);
+				assertThat(issue.getOffset()).isEqualTo(source.indexOf(bound));
+				assertThat(issue.getLength()).isEqualTo(bound.length());
+				assertThat(issue.getMessage()).contains("models/other/MyClass.xmi");
+			});
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		assertThat(preview.hasFailures()).isFalse();
+		assertThat(preview.getModels()).hasSize(3);
 	}
 
 	@Test
