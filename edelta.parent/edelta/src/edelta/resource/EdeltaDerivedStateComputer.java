@@ -79,14 +79,19 @@ public class EdeltaDerivedStateComputer extends JvmModelAssociator {
 	protected void runInterpreter(final EdeltaProgram program) {
 		final var interpreter = interpreterFactory.create(program.eResource());
 		EdeltaModelPreview preview = null;
+		Path projectRoot = null;
 		if (program.getTestModels() != null) {
 			preview = derivedStateHelper.getModelPreview(program.eResource());
-			configurePreview(program, interpreter, preview);
+			projectRoot = projectRoot(program.eResource());
+			configurePreview(program, interpreter, preview, projectRoot);
 		}
 		try {
 			interpreter.evaluateModifyEcoreOperations(program);
 		} finally {
 			if (preview != null) {
+				for (var issue : preview.getValidationIssues()) {
+					diagnosticHelper.addPreviewValidation(program, issue, projectRoot);
+				}
 				for (var failure : preview.getFailures()) {
 					diagnosticHelper.addPreviewFailure(program, failure);
 				}
@@ -95,8 +100,7 @@ public class EdeltaDerivedStateComputer extends JvmModelAssociator {
 	}
 
 	private void configurePreview(EdeltaProgram program, EdeltaInterpreter interpreter,
-			EdeltaModelPreview preview) {
-		final var projectRoot = projectRoot(program.eResource());
+			EdeltaModelPreview preview, Path projectRoot) {
 		if (projectRoot == null) {
 			preview.addFailure(new EdeltaModelPreview.Failure("PROJECT_ROOT_UNAVAILABLE",
 				program.getTestModels(), null, null));

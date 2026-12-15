@@ -96,6 +96,7 @@ public class EdeltaValidator extends AbstractEdeltaValidator {
 	public static final String MODEL_PREVIEW_INPUT_FAILURE = PREFIX + "ModelPreviewInputFailure";
 
 	public static final String MODEL_PREVIEW_FAILURE = PREFIX + "ModelPreviewFailure";
+	public static final String MODEL_PREVIEW_VALIDATION = PREFIX + "ModelPreviewValidation";
 
 	@Inject
 	private CommonTypeComputationServices services;

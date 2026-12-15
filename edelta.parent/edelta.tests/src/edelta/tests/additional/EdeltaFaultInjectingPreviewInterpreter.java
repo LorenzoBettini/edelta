@@ -21,6 +21,7 @@ import edelta.resource.derivedstate.EdeltaModelPreview;
  */
 public class EdeltaFaultInjectingPreviewInterpreter extends EdeltaSafeInterpreter {
 	private EdeltaModelSourceSelector.Result selection;
+	private EdeltaRuntime runtime;
 
 	@Override
 	public void configurePreview(EdeltaModelSourceSelector.Result selection,
@@ -83,12 +84,42 @@ public class EdeltaFaultInjectingPreviewInterpreter extends EdeltaSafeInterprete
 				sandbox.getContents().add(copied);
 			}
 		}
-		var runtime = super.createRuntime(copies);
+		runtime = super.createRuntime(copies);
 		if (name.equals("callback.xmi")) {
 			runtime.modelMigration(_ -> {
 				throw new IllegalStateException("callback without source expression");
 			});
 		}
+		if (name.equals("unavailable.xmi")) {
+			runtime.modelMigration(migrator -> migrator.copyRule(_ -> false, (_, _, _) -> {}));
+		}
+		if (name.equals("detached.xmi")) {
+			var targets = new ArrayList<org.eclipse.emf.ecore.EObject>();
+			runtime.modelMigration(migrator -> migrator.copyRule(_ -> true,
+				(_, _, target) -> targets.add(target), () -> {
+					var resource = targets.getFirst().eResource();
+					resource.getResourceSet().getResources().remove(resource);
+				}));
+		}
+		if (name.equals("unstaged.xmi")) {
+			var source = selection.selected().getFirst().resource().getContents().getFirst();
+			var result = org.eclipse.emf.ecore.util.EcoreUtil.create(source.eClass());
+			runtime.modelMigration(migrator -> migrator.copyFrom(result, source));
+		}
 		return runtime;
 	}
+	@Override
+	protected Object doEvaluate(org.eclipse.xtext.xbase.XExpression expression,
+			org.eclipse.xtext.xbase.interpreter.IEvaluationContext context,
+			org.eclipse.xtext.util.CancelIndicator indicator) {
+		var result = super.doEvaluate(expression, context, indicator);
+		if (expression instanceof org.eclipse.xtext.xbase.XBlockExpression &&
+				expression.eContainer() instanceof edelta.edelta.EdeltaModifyEcoreOperation &&
+				selection.selected().getFirst().path().getFileName().toString()
+					.equals("operation-fallback.xmi")) {
+			runtime.modelMigration(migrator -> migrator.copyRule(_ -> false, (_, _, _) -> {}));
+		}
+		return result;
+	}
+
 }

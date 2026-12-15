@@ -392,7 +392,171 @@ public class EdeltaModelPreviewDiagnosticsTest extends EdeltaAbstractTest {
 		var program = parse(root, source);
 		assertThatCode(() -> validationTestHelper.validate(program)).doesNotThrowAnyException();
 		assertThat(previewIssues(program)).isEmpty();
+		assertThat(validationWarnings(program)).isEmpty();
 		assertThat(derivedStateHelper.getModelPreview(program.eResource()).getFailures()).isEmpty();
+	}
+
+	@Test
+	public void intermediateViolationPointsToMigrationAndSurvivesRepair() throws Exception {
+		var root = project();
+		var migration = """
+			modelMigration[
+				copyRule(isRelatedTo(attribute), [feature, oldObj, newObj | {}])
+				createInstanceRule(isRelatedTo(type), [oldObj |
+					org.eclipse.emf.ecore.util.EcoreUtil.create(type) => [
+						eSet(attribute, "repaired")
+					]
+				])
+			]""";
+		var source = """
+			metamodel "mypackage"
+			testmodels { "models/MyClass.xmi" }
+			modifyEcore evolve epackage mypackage {
+				val type = ecoreref(MyClass)
+				val attribute = ecoreref(MyClass.myClassStringAttribute)
+				attribute.lowerBound = 1
+			""" + migration + "\n}";
+		var program = parse(root, source);
+		var issue = onlyValidationWarning(program);
+		assertThat(issue.getOffset()).isEqualTo(source.indexOf(migration));
+		assertThat(issue.getLength()).isEqualTo(migration.length());
+		assertThat(issue.getMessage()).isEqualTo("Model 'models/MyClass.xmi' is invalid after "
+			+ "this migration: The required feature 'myClassStringAttribute' of 'MyClass #1' must be set");
+		var resource = (DerivedStateAwareResource) program.eResource();
+		var preview = derivedStateHelper.getModelPreview(resource);
+		assertThat(preview.hasFailures()).isFalse();
+		var model = preview.getModels().getFirst().resource().getContents().getFirst();
+		assertThat(model.eGet(model.eClass().getEStructuralFeature("myClassStringAttribute")))
+			.isEqualTo("repaired");
+
+		resource.discardDerivedState();
+		assertThat(preview.getValidationIssues()).isEmpty();
+		assertThat(resource.getWarnings()).isEmpty();
+		resource.installDerivedState(false);
+		assertThat(onlyValidationWarning(program).getMessage()).isEqualTo(issue.getMessage());
+
+		var corrected = source.replace("attribute.lowerBound = 1", "attribute.lowerBound = 0");
+		resource.reparse(corrected);
+		assertThat(validationWarnings((EdeltaProgram) resource.getContents().getFirst())).isEmpty();
+	}
+
+	@Test
+	public void interpretedLibraryWarningUsesTheUserInvocation() throws Exception {
+		var root = project();
+		var set = resourceSet(root);
+		parseHelper.parse("""
+			import org.eclipse.emf.ecore.EAttribute
+			package example
+			def drop(EAttribute feature) {
+				modelMigration[copyRule(isRelatedTo(feature), [f, oldObj, newObj | {}])]
+			}
+			""", URI.createFileURI(root.resolve("src/Dropping.edelta").toString()), set);
+		var source = """
+			metamodel "mypackage"
+			testmodels { "models/MyClass.xmi" }
+			use example.Dropping as extension library
+			modifyEcore evolve epackage mypackage {
+				val attribute = ecoreref(MyClass.myClassStringAttribute)
+				attribute.lowerBound = 1
+				library.drop(attribute)
+			}
+			""";
+		var program = parse(root, source, set);
+		var issue = onlyValidationWarning(program);
+		assertThat(issue.getOffset()).isEqualTo(source.indexOf("library.drop(attribute)"));
+		assertThat(issue.getLength()).isEqualTo("library.drop(attribute)".length());
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		assertThat(preview.hasFailures()).isFalse();
+		var object = preview.getModels().getFirst().resource().getContents().getFirst();
+		assertThat(object.eGet(object.eClass().getEStructuralFeature("myClassStringAttribute")))
+			.isNull();
+	}
+
+	@Test
+	public void nestedCompletionReportsOnlyTheCurrentAmbiguousStage() throws Exception {
+		var root = project();
+		var program = parse(root, """
+			metamodel "mypackage"
+			testmodels { "models/MyClass.xmi" }
+			modifyEcore evolve epackage mypackage {
+				modelMigration[
+					copyRule([false], [f, oldObj, newObj | {}], [
+						copyRule([false], [f, oldObj, newObj | {}])
+					])
+				]
+			}
+			""");
+		var issue = onlyValidationWarning(program);
+		assertThat(issue.getMessage()).contains("validation skipped", "ambiguous or detached");
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		assertThat(preview.getFailures()).extracting(EdeltaModelPreview.Failure::code)
+			.containsExactly("FINAL_COPY");
+		assertThat(preview.getModels()).isEmpty();
+	}
+
+	@Test
+	public void postCopyRepairAndAutomaticCopyProduceNoStageWarnings() throws Exception {
+		var root = project();
+		var program = parse(root, """
+			metamodel "mypackage"
+			testmodels { "models/MyClass.xmi" }
+			modifyEcore evolve epackage mypackage {
+				val attribute = ecoreref(MyClass.myClassStringAttribute)
+				attribute.lowerBound = 1
+				val targets = newArrayList
+				modelMigration[
+					copyRule(isRelatedTo(attribute), [f, oldObj, newObj |
+						targets.add(newObj)
+					], [
+						targets.forEach[eSet(attribute, "repaired")]
+					])
+				]
+			}
+			""");
+		assertThat(validationWarnings(program)).isEmpty();
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		assertThat(preview.getFailures()).isEmpty();
+		var model = preview.getModels().getFirst().resource().getContents().getFirst();
+		assertThat(model.eGet(model.eClass().getEStructuralFeature("myClassStringAttribute")))
+			.isEqualTo("repaired");
+	}
+
+	@Test
+	public void previewDiagnosticCleanupPreservesUnrelatedErrorsAndWarnings() throws Exception {
+		var program = parse(project(), """
+			metamodel "mypackage"
+			modifyEcore evolve epackage mypackage {}
+			""");
+		var resource = program.eResource();
+		var helper = new edelta.interpreter.EdeltaInterpreterDiagnosticHelper();
+		for (var severity : List.of(Severity.ERROR, Severity.WARNING)) {
+			var diagnostics = severity == Severity.ERROR ? resource.getErrors() : resource.getWarnings();
+			var unrelated = new edelta.interpreter.EdeltaInterpreterDiagnostic(severity,
+				"unrelated", "unrelated", program, null, -1, new String[0]);
+			diagnostics.add(unrelated);
+			for (var code : List.of(EdeltaValidator.MODEL_PREVIEW_FAILURE,
+					EdeltaValidator.MODEL_PREVIEW_INPUT_FAILURE,
+					EdeltaValidator.MODEL_PREVIEW_VALIDATION)) {
+				diagnostics.add(new edelta.interpreter.EdeltaInterpreterDiagnostic(severity,
+					code, "preview", program, null, -1, new String[0]));
+			}
+			helper.clearPreviewDiagnostics(resource);
+			assertThat(diagnostics).containsExactly(unrelated);
+		}
+	}
+
+	private Issue onlyValidationWarning(EdeltaProgram program) {
+		var issues = validationWarnings(program);
+		assertThat(issues).hasSize(1);
+		var issue = issues.getFirst();
+		assertThat(issue.getSeverity()).isEqualTo(Severity.WARNING);
+		return issue;
+	}
+
+	private List<Issue> validationWarnings(EdeltaProgram program) {
+		return validationTestHelper.validate(program).stream()
+			.filter(issue -> EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(issue.getCode()))
+			.toList();
 	}
 
 	private Path project() throws Exception {

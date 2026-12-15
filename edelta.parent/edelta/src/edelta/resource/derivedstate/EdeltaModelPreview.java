@@ -14,6 +14,8 @@ import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.xtext.xbase.XExpression;
 
 import edelta.edelta.EdeltaTestModelPath;
+import edelta.interpreter.EdeltaModelPreviewValidator.Finding;
+import edelta.interpreter.EdeltaModelPreviewValidator.Unavailable;
 import edelta.resource.EdeltaModelSourceSelector;
 
 /**
@@ -34,6 +36,11 @@ public class EdeltaModelPreview {
 			this(code, source, path, cause, null);
 		}
 	}
+
+	/** One stage warning and its source element in the preview program. */
+	public record ValidationIssue(EObject source, Finding finding, Unavailable unavailable) {}
+
+	private final List<ValidationIssue> validationIssues = new ArrayList<>();
 
 	private List<Model> models = List.of();
 	private final List<Failure> failures = new ArrayList<>();
@@ -80,6 +87,16 @@ public class EdeltaModelPreview {
 	/** @return an immutable snapshot of structured preview failures */
 	public List<Failure> getFailures() {
 		return List.copyOf(failures);
+	}
+
+	/** @return an immutable snapshot of intermediate validation issues */
+	public List<ValidationIssue> getValidationIssues() {
+		return List.copyOf(validationIssues);
+	}
+
+	/** Records a warning observed after a successful stage. */
+	public void addValidationIssue(ValidationIssue issue) {
+		validationIssues.add(issue);
 	}
 
 	/** @return whether a failure prevents a complete preview */
@@ -156,6 +173,7 @@ public class EdeltaModelPreview {
 		models = List.of();
 		migrationExpressions.clear();
 		failures.clear();
+		validationIssues.clear();
 		finalResourceSet = null;
 	}
 }

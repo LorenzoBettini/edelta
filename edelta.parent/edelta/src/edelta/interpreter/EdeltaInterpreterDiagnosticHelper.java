@@ -2,6 +2,7 @@ package edelta.interpreter;
 
 import static edelta.edelta.EdeltaPackage.Literals.EDELTA_TEST_MODEL_PATH__PATH;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -10,6 +11,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.ENamedElement;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.resource.Resource;
@@ -89,9 +91,36 @@ public class EdeltaInterpreterDiagnosticHelper {
 
 	/** Removes diagnostics from an earlier preview before derived state is reinstalled. */
 	public void clearPreviewDiagnostics(Resource resource) {
-		resource.getErrors().removeIf(issue -> issue instanceof EObjectDiagnosticImpl diagnostic &&
-				(EdeltaValidator.MODEL_PREVIEW_INPUT_FAILURE.equals(diagnostic.getCode()) ||
-				 EdeltaValidator.MODEL_PREVIEW_FAILURE.equals(diagnostic.getCode())));
+		resource.getErrors().removeIf(this::isPreviewDiagnostic);
+		resource.getWarnings().removeIf(this::isPreviewDiagnostic);
+	}
+
+	private boolean isPreviewDiagnostic(Resource.Diagnostic issue) {
+		return issue instanceof EObjectDiagnosticImpl diagnostic &&
+			(EdeltaValidator.MODEL_PREVIEW_INPUT_FAILURE.equals(diagnostic.getCode()) ||
+			 EdeltaValidator.MODEL_PREVIEW_FAILURE.equals(diagnostic.getCode()) ||
+			 EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(diagnostic.getCode()));
+	}
+
+	/** Publishes a retained observation in the active program's warning list. */
+	public void addPreviewValidation(EdeltaProgram program, EdeltaModelPreview.ValidationIssue issue,
+			Path projectRoot) {
+		var source = issue.source();
+		var feature = source instanceof EdeltaTestModelPath ? EDELTA_TEST_MODEL_PATH__PATH : null;
+		String message;
+		if (issue.unavailable() != null) {
+			message = "Model validation skipped after migration: " + issue.unavailable().explanation();
+		} else {
+			var finding = issue.finding();
+			var path = projectRoot.toAbsolutePath().normalize().relativize(finding.path())
+				.toString().replace('\\', '/');
+			var subject = "Model '" + path + "'";
+			message = (finding.severity() == Diagnostic.ERROR ?
+				subject + " is invalid after this migration: " :
+				subject + " has a validation warning after this migration: ") + finding.message();
+		}
+		program.eResource().getWarnings().add(new EdeltaInterpreterDiagnostic(Severity.WARNING,
+			EdeltaValidator.MODEL_PREVIEW_VALIDATION, message, source, feature, -1, new String[] {}));
 	}
 
 	/** Publishes one retained preview failure on a source element in the active program. */

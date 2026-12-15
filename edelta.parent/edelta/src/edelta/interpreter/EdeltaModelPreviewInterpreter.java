@@ -3,12 +3,16 @@ package edelta.interpreter;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
+import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.xtext.nodemodel.util.NodeModelUtils;
 import org.eclipse.xtext.util.CancelIndicator;
@@ -16,10 +20,15 @@ import org.eclipse.xtext.xbase.XAbstractFeatureCall;
 import org.eclipse.xtext.xbase.XBlockExpression;
 import org.eclipse.xtext.xbase.XExpression;
 import org.eclipse.xtext.xbase.interpreter.IEvaluationContext;
+import org.eclipse.xtext.xbase.interpreter.impl.InterpreterCanceledException;
+
+import com.google.inject.Inject;
 
 import edelta.edelta.EdeltaModifyEcoreOperation;
 import edelta.edelta.EdeltaProgram;
 import edelta.edelta.EdeltaTestModels;
+import edelta.interpreter.EdeltaModelPreviewValidator.Input;
+import edelta.interpreter.EdeltaModelPreviewValidator.Unavailable;
 import edelta.lib.EdeltaDefaultRuntime;
 import edelta.lib.EdeltaModelManager;
 import edelta.lib.EdeltaModelMigrator;
@@ -27,6 +36,7 @@ import edelta.lib.EdeltaRuntime;
 import edelta.resource.EdeltaModelSourceSelector;
 import edelta.resource.derivedstate.EdeltaCopiedEPackagesMap;
 import edelta.resource.derivedstate.EdeltaModelPreview;
+import edelta.resource.derivedstate.EdeltaModelPreview.ValidationIssue;
 
 /**
  * Interprets an optional model preview with the derived state's exact Ecore copies.
@@ -36,6 +46,12 @@ import edelta.resource.derivedstate.EdeltaModelPreview;
  * @author Lorenzo Bettini
  */
 public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
+	@Inject
+	private EdeltaModelPreviewValidator previewValidator;
+
+	private CancelIndicator activeIndicator = CancelIndicator.NullImpl;
+	private boolean validationCancelled;
+	private Error validationError;
 	private EdeltaModelSourceSelector.Result selection;
 	private EdeltaModelPreview preview;
 	private EdeltaTestModels declaration;
@@ -108,7 +124,8 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 		activeProgram = program;
 		try {
 			super.evaluateModifyEcoreOperations(program);
-			if (!preview.hasFailures()) {
+			if (validationError != null) throw validationError;
+			if (!preview.hasFailures() && !validationCancelled) {
 				finalCopy = true;
 				copyFailure = null;
 				migrator.copyModels();
@@ -123,6 +140,7 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 						migrator.failureExpression(exception, null),
 					failurePath(), exception, failureObjectContext()));
 			}
+			if (validationError != null) throw validationError;
 			throw exception;
 		} finally {
 			clearPreviewState();
@@ -134,11 +152,14 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			migrator.close();
 			migrator.clearTrace();
 		}
-		if (preview.hasFailures() && migrator != null) {
-			for (var resource : migrator.getEvolvingModelManager().getModelResources()) {
+		if (migrator != null && preview.getModels().isEmpty()) {
+			var resources = migrator.getEvolvingModelManager().getModelResources();
+			for (var resource : resources) {
 				resource.unload();
+				var set = resource.getResourceSet();
+				if (set != null) set.getResources().remove(resource);
 			}
-			migrator.getEvolvingModelManager().clearModels();
+			resources.clear();
 		}
 		for (var resource : selection.resourceSet().getResources()) {
 			resource.unload();
@@ -153,6 +174,8 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 		migrationExpression = null;
 		lastEvaluatedOperationBody = null;
 		callbackDepth = 0;
+		validationCancelled = false;
+		validationError = null;
 		failingExpressions.clear();
 		copyFailure = null;
 		sourceViolationExpression = null;
@@ -165,6 +188,8 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			return super.doEvaluate(expression, context, indicator);
 		}
 		var previousCall = activeUserCall;
+		var previousIndicator = activeIndicator;
+		activeIndicator = indicator;
 		if (expression instanceof XBlockExpression body &&
 				body.eContainer() instanceof EdeltaModifyEcoreOperation) {
 			lastEvaluatedOperationBody = body;
@@ -173,7 +198,9 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			activeUserCall = expression;
 		}
 		try {
-			return super.doEvaluate(expression, context, indicator);
+			var result = super.doEvaluate(expression, context, indicator);
+			if (validationCancelled && callbackDepth == 0) throw new InterpreterCanceledException();
+			return result;
 		} catch (RuntimeException | Error exception) { // NOSONAR: we want to catch all exceptions, even unchecked ones
 			if (callbackDepth > 0) {
 				for (var cause = exception; cause != null; cause = cause.getCause()) {
@@ -183,6 +210,7 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			throw exception;
 		} finally {
 			activeUserCall = previousCall;
+			activeIndicator = previousIndicator;
 		}
 	}
 
@@ -235,7 +263,78 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 		private PreviewMigrator(EdeltaModelManager originals, EdeltaModelManager evolving,
 				EdeltaCopiedEPackagesMap copies) {
 			super(originals, evolving, copies.getOriginalToCopyMap());
-			setMigrationObserver(trace);
+			setMigrationObserver(new PreviewObserver());
+		}
+
+		private final class PreviewObserver implements MigrationObserver {
+			private ResourceSet expectedTargets;
+
+			@Override
+			public void copied(CopyStage stage) {
+				trace.copied(stage);
+				expectedTargets = stage.userOperation() ?
+					stage.targets().stream().findFirst().map(Resource::getResourceSet).orElse(null) :
+					null;
+			}
+
+			@Override
+			public void completed(CopyStage stage) {
+				var current = trace.isCurrentUserStage(stage);
+				trace.completed(stage);
+				if (!current || validationCancelled) return;
+				try {
+					EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
+					validateTargets(stage);
+				} catch (CancellationException | OperationCanceledException cancelled) {
+					// Finish the successful migration's bookkeeping before Xbase handles cancellation.
+					validationCancelled = true;
+				} catch (Error error) {
+					// Preserve the original error across Xbase's reflective invocation.
+					validationError = error;
+					throw error;
+				}
+			}
+
+			private void validateTargets(CopyStage stage) {
+				List<EdeltaModelPreview.Model> models;
+				try {
+					models = EdeltaModelPreview.associate(selection.selected(), stage.targets());
+				} catch (IllegalStateException mismatch) {
+					recordUnavailable(Unavailable.RESOURCES);
+					return;
+				}
+				var inputs = models.stream().map(model -> new Input(model.sourcePath(), model.resource()))
+					.toList();
+				var batch = previewValidator.validate(expectedTargets, inputs, activeIndicator::isCanceled);
+				EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
+				if (batch.unavailable() != null) {
+					recordUnavailable(batch.unavailable());
+				} else {
+					for (var finding : batch.findings()) {
+						var entry = selection.sourceEntries().get(finding.path());
+						preview.addValidationIssue(new ValidationIssue(validationSource(entry), finding, null));
+					}
+				}
+			}
+
+			private void recordUnavailable(Unavailable reason) {
+				EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
+				var selected = selection.selected();
+				var entry = selected.size() == 1 ? selected.getFirst().entry() : declaration;
+				preview.addValidationIssue(new ValidationIssue(validationSource(entry), null, reason));
+			}
+
+			private EObject validationSource(EObject fallback) {
+				if (migrationExpression != null) return migrationExpression;
+				var operation = userMigrationExpression(activeProgram, lastEvaluatedOperationBody);
+				return operation != null ? operation : fallback;
+			}
+
+			@Override
+			public void lineageInvalidated() {
+				expectedTargets = null;
+				trace.lineageInvalidated();
+			}
 		}
 
 		private void clearTrace() {

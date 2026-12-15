@@ -1,6 +1,7 @@
 package edelta.tests;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -129,11 +130,119 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 		assertThat(issue.getMessage()).contains("callback.xmi", "callback without source");
 	}
 
+	@Test
+	public void cancelledValidationUsesTheInterpreterCancellationPath() throws Exception {
+		var program = parse("cancel.xmi");
+		var issues = validationTestHelper.validate(program);
+		assertThat(issues).anyMatch(issue -> EdeltaValidator.INTERPRETER_TIMEOUT.equals(issue.getCode()))
+			.noneMatch(issue -> EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(issue.getCode()));
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		assertThat(preview.getFailures()).isEmpty();
+		assertThat(preview.getModels()).isEmpty();
+	}
+
+	@Test
+	public void unavailableValidationUsesTheSelectedInputFallback() throws Exception {
+		var program = parse("unavailable.xmi");
+		var issues = validationTestHelper.validate(program);
+		assertThat(issues).filteredOn(issue ->
+			EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(issue.getCode())).singleElement()
+			.satisfies(issue -> {
+				var node = NodeModelUtils.findNodesForFeature(program.getTestModels().getPaths().getFirst(),
+					edelta.edelta.EdeltaPackage.Literals.EDELTA_TEST_MODEL_PATH__PATH).getFirst();
+				assertThat(issue.getOffset()).isEqualTo(node.getOffset());
+				assertThat(issue.getLength()).isEqualTo(node.getLength());
+				assertThat(issue.getMessage()).contains("EMF could not complete validation");
+			});
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		assertThat(preview.getFailures()).isEmpty();
+		assertThat(preview.getModels()).hasSize(1);
+	}
+
+	@Test
+	public void fatalValidationErrorEscapesTheInterpreter() throws Exception {
+		assertThatThrownBy(() -> parse("fatal.xmi"))
+			.isInstanceOf(AssertionError.class).hasMessage("fatal validation error");
+	}
+
+	@Test
+	public void unavailableWarningCanUseTheExecutedOperation() throws Exception {
+		var program = parse("operation-fallback.xmi");
+		var node = NodeModelUtils.getNode(program.getModifyEcoreOperations().getFirst().getBody());
+		assertThat(validationTestHelper.validate(program)).filteredOn(issue ->
+			EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(issue.getCode()))
+			.singleElement().satisfies(issue -> {
+				assertThat(issue.getOffset()).isEqualTo(node.getOffset());
+				assertThat(issue.getLength()).isEqualTo(node.getLength());
+			});
+	}
+
+	@Test
+	public void emfWarningDoesNotClaimInvalidity() throws Exception {
+		var program = parse("warning.xmi");
+		assertThat(validationTestHelper.validate(program)).filteredOn(issue ->
+			EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(issue.getCode()))
+			.singleElement().satisfies(issue -> {
+				assertThat(issue.getSeverity()).isEqualTo(Severity.WARNING);
+				assertThat(issue.getMessage()).isEqualTo("Model 'models/warning.xmi' has a "
+					+ "validation warning after this migration: test warning");
+			});
+	}
+
+	@Test
+	public void caughtFatalValidatorErrorStillStopsPublication() throws Exception {
+		assertThatThrownBy(() -> parse("caught-fatal.xmi"))
+			.isInstanceOf(AssertionError.class).hasMessage("fatal validation error");
+	}
+
+	@Test
+	public void unstagedDirectCopyEmitsNoValidationWarning() throws Exception {
+		var program = parse("unstaged.xmi");
+		assertThat(validationTestHelper.validate(program)).noneMatch(issue ->
+			EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(issue.getCode()));
+		assertThat(derivedStateHelper.getModelPreview(program.eResource()).getModels()).hasSize(1);
+	}
+
+	@Test
+	public void detachedCurrentStageWarnsBeforeExistingMigrationFailure() throws Exception {
+		var program = parse("detached.xmi");
+		var issues = validationTestHelper.validate(program);
+		assertThat(issues).filteredOn(issue ->
+			EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(issue.getCode()))
+			.singleElement().satisfies(issue -> {
+				assertThat(issue.getSeverity()).isEqualTo(Severity.WARNING);
+				assertThat(issue.getMessage()).contains("ambiguous or detached");
+			});
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		assertThat(preview.getFailures()).extracting(EdeltaModelPreview.Failure::code)
+			.containsExactly("MIGRATION");
+		assertThat(preview.getModels()).isEmpty();
+	}
+
+	@Test
+	public void unlocatedWarningForMultipleInputsUsesTheirDeclarationBlock() throws Exception {
+		var program = parse("unavailable.xmi", true);
+		var node = NodeModelUtils.getNode(program.getTestModels());
+		assertThat(validationTestHelper.validate(program)).filteredOn(issue ->
+			EdeltaValidator.MODEL_PREVIEW_VALIDATION.equals(issue.getCode()))
+			.singleElement().satisfies(issue -> {
+				assertThat(issue.getOffset()).isEqualTo(node.getOffset());
+				assertThat(issue.getLength()).isEqualTo(node.getLength());
+			});
+		assertThat(derivedStateHelper.getModelPreview(program.eResource()).getModels()).hasSize(2);
+	}
+
 	private EdeltaProgram parse(String fileName) throws Exception {
+		return parse(fileName, false);
+	}
+
+	private EdeltaProgram parse(String fileName, boolean multiple) throws Exception {
 		var root = folder.getRoot().toPath();
 		Files.createDirectories(root.resolve("src"));
 		Files.createDirectories(root.resolve("models"));
 		Files.copy(DATA.resolve("MyClass.xmi"), root.resolve("models/" + fileName));
+		var extra = multiple ? "\"models/extra.xmi\"" : "";
+		if (multiple) Files.copy(DATA.resolve("MyClass.xmi"), root.resolve("models/extra.xmi"));
 		var resourceSet = resourceSetProvider.get();
 		ProjectConfigAdapter.install(resourceSet,
 			new FileProjectConfig(root.toFile(), "preview"));
@@ -141,11 +250,27 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 		resourceSet.getResources().add(ecore);
 		return parseHelper.parse("""
 			metamodel "mypackage"
-			testmodels { "models/%s" }
+			testmodels { "models/%s" %s }
 			modifyEcore evolve epackage mypackage {
 				ecoreref(MyClass).name = "Renamed"
+				%s
 			}
-			""".formatted(fileName),
+			""".formatted(fileName, extra, switch (fileName) {
+				case "fatal.xmi", "warning.xmi" ->
+					"modelMigration[copyRule([false], [f, oldObj, newObj | {}])]";
+				case "cancel.xmi" -> """
+					modelMigration[
+						copyRule([false], [f, oldObj, newObj | {}])
+						copyRule([false], [f, oldObj, newObj | {}])
+					]
+					""";
+				case "caught-fatal.xmi" -> """
+					try {
+						modelMigration[copyRule([false], [f, oldObj, newObj | {}])]
+					} catch (AssertionError caught) {}
+					""";
+				default -> "";
+			}),
 			URI.createFileURI(root.resolve("src/Preview.edelta").toString()), resourceSet);
 	}
 }
