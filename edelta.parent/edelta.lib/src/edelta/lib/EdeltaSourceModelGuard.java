@@ -60,7 +60,7 @@ public final class EdeltaSourceModelGuard implements AutoCloseable {
 					adapters.add(adapter);
 				}
 			}
-		} catch (RuntimeException | Error exception) {
+		} catch (RuntimeException | Error exception) { // NOSONAR: we need to detach even if an Error is thrown
 			detach();
 			throw exception;
 		}
