@@ -76,6 +76,19 @@ The tree shows the final containment hierarchy and model-property rows.
 Attributes and non-containment references appear as values; reference values
 are not expanded as children.
 
+Bold labels identify directly evidenced changes. The workbench's error color
+marks final EMF errors whose exact model object is known. When the error also
+identifies a feature, the outline colors that object's corresponding property
+row if it is displayed. Object-only errors and errors on containment or
+container features color just the directly affected object. A label can be
+both bold and red.
+
+The color does not propagate to ancestors, other instances, or referenced
+objects. Intermediate findings and final warnings do not add red styling.
+An error without a trustworthy object identity still appears in the editor.
+A label without red can also mean validation was unavailable or the error
+could not be located in the outline.
+
 Selecting the section goes to the `testmodels` block; selecting a resource
 goes to the quoted path that selected it.
 An object with a renamed EClass can instead go to the expression responsible

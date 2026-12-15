@@ -152,6 +152,7 @@ public class EdeltaOutlineTreeProvider extends DefaultOutlineTreeProvider {
 	}
 
 	private void createModelPropertyChildren(IOutlineNode parentNode, EObject modelElement) {
+		var preview = derivedStateHelper.getModelPreview(currentProgram.eResource());
 		for (final var row : modelPropertyRows.get(modelElement)) {
 			checkCanceled();
 			var change = modelOutlineStyling.propertyChange(currentProgram, modelElement,
@@ -159,7 +160,8 @@ public class EdeltaOutlineTreeProvider extends DefaultOutlineTreeProvider {
 			var propertyNode = new ModelPropertyOutlineNode(modelElement, row.feature(),
 				parentNode, imageHelper.getImage(row.feature() instanceof EAttribute
 					? "EAttribute.gif" : "EReference.gif"),
-				edeltaLabelProvider.propertyText(row.label(), change.changed()));
+				edeltaLabelProvider.propertyText(row.label(), change.changed(),
+					preview.hasFinalError(modelElement, row.feature())));
 			// Source selection checks a visible Ecore change before this exact
 			// instance value change, then falls back to the input declaration.
 			propertyNode.setTextRegion(modelRegion(parentNode, change.ecoreExpression(),
@@ -226,7 +228,8 @@ public class EdeltaOutlineTreeProvider extends DefaultOutlineTreeProvider {
 				derivedStateHelper.getLastResponsibleExpression(currentProgram, eClass));
 			var node = new ModelObjectOutlineNode(modelElement, parentNode, image,
 				edeltaLabelProvider.propertyText(modelLabel(modelElement),
-					modelOutlineStyling.isChangedObject(currentProgram, modelElement, expression)),
+					modelOutlineStyling.isChangedObject(currentProgram, modelElement, expression),
+					derivedStateHelper.getModelPreview(source).hasFinalError(modelElement)),
 				isLeaf && !modelPropertyRows.hasRows(modelElement));
 			node.setShortTextRegion(modelRegion(parentNode, expression));
 			return node;

@@ -199,6 +199,35 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 				assertThat(issue.getMessage()).isEqualTo("Model 'models/warning.xmi' has a "
 					+ "validation warning after final evolution: test warning");
 			});
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		var object = preview.getModels().getFirst().resource().getContents().getFirst();
+		assertThat(preview.hasFinalError(object)).isFalse();
+	}
+
+	@Test
+	public void objectOnlyErrorsKeepTheInputDeclarationAttribution() throws Exception {
+		var program = parse("object-errors.xmi");
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		var object = preview.getModels().getFirst().resource().getContents().getFirst();
+		assertThat(preview.hasFinalError(object)).isTrue();
+		assertThat(object.eClass().getEAllStructuralFeatures())
+			.noneMatch(feature -> preview.hasFinalError(object, feature));
+		var declaration = program.getTestModels().getPaths().getFirst();
+		assertThat(preview.getValidationIssues()).hasSize(2).allSatisfy(issue ->
+			assertThat(issue.source()).isSameAs(declaration));
+	}
+
+	@Test
+	public void finalIndexRejectsAnUnselectedResourceInTheSameResourceSet() throws Exception {
+		var program = parse("foreign-error.xmi");
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		var model = preview.getModels().getFirst().resource();
+		var other = model.getResourceSet().getResource(
+			EdeltaInjectorProviderFaultyPreviewInterpreter.UNSELECTED, false);
+		assertThat(preview.hasFinalError(other.getContents().getFirst())).isFalse();
+		assertThat(preview.hasFinalError(model.getContents().getFirst())).isFalse();
+		assertThat(preview.getValidationIssues()).singleElement().satisfies(issue ->
+			assertThat(issue.finding().message()).isEqualTo("foreign error"));
 	}
 
 	@Test
@@ -309,6 +338,8 @@ public class EdeltaModelPreviewFailureTest extends EdeltaAbstractTest {
 					assertThat(issue.getMessage()).startsWith("Final model validation skipped: ");
 				});
 			assertThat(preview.getValidationIssues()).hasSize(1);
+			assertThat(preview.getModels().getFirst().resource().getContents())
+				.noneMatch(preview::hasFinalError);
 			((DerivedStateAwareResource) program.eResource()).discardDerivedState();
 		}
 	}

@@ -303,22 +303,30 @@ public class EdeltaModelPreviewValidatorTest {
 	}
 
 	@Test
-	public void attributionRequiresBothExactIdentitiesInTheSelectedGraph() {
+	public void diagnosticDataMustDirectlyIdentifyAnObjectOrAnExactPair() {
 		var graph = new Graph();
 		var property = graph.attribute("property", EcorePackage.Literals.ESTRING);
 		var outside = EcoreUtil.create(graph.type);
+		graph.resource("unselected").getContents().add(outside);
 		var unrelated = EcoreFactory.eINSTANCE.createEAttribute();
-		graph.model();
+		var model = graph.model();
+		var second = graph.pkg.getEFactoryInstance().create(graph.type);
+		var children = graph.reference("children", true, true);
+		many(model, children).add(second);
 		var batch = graph.validate(withRoot(root -> {
 			var aggregate = new BasicDiagnostic();
-			for (var data : List.of(List.of(root, property), List.of("value", property),
-				List.of(outside, property), List.of(root, "value"), List.of(root, unrelated))) {
+			for (var data : List.of(List.of(root, property), List.of(second), List.of(),
+				List.of("value"), List.of("value", property), List.of(outside),
+				List.of(outside, property), List.of(root, "value"), List.of(root, unrelated),
+				List.of(root, second))) {
 				aggregate.add(new BasicDiagnostic(Diagnostic.ERROR, "emf", 17, "leaf", data.toArray()));
 			}
 			return aggregate;
 		}));
+		assertThat(batch.observations()).extracting(EdeltaModelPreviewValidator.Observation::object)
+			.containsExactly(model, second, null, null, null, null, null, null, null, null);
 		assertThat(batch.observations()).extracting(EdeltaModelPreviewValidator.Observation::feature)
-			.containsExactly(property, null, null, null, null);
+			.containsExactly(property, null, null, null, null, null, null, null, null, null);
 	}
 
 	@Test

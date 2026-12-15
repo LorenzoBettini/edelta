@@ -447,6 +447,7 @@ public class EdeltaModelPreviewDiagnosticsTest extends EdeltaAbstractTest {
 		var model = preview.getModels().getFirst().resource().getContents().getFirst();
 		assertThat(model.eGet(model.eClass().getEStructuralFeature("myClassStringAttribute")))
 			.isEqualTo("repaired");
+		assertThat(preview.hasFinalError(model)).isFalse();
 
 		resource.discardDerivedState();
 		assertThat(preview.getValidationIssues()).isEmpty();
@@ -566,9 +567,15 @@ public class EdeltaModelPreviewDiagnosticsTest extends EdeltaAbstractTest {
 		var preview = derivedStateHelper.getModelPreview(resource);
 		assertThat(preview.getModels()).hasSize(1);
 		assertThat(preview.getFailures()).isEmpty();
+		var old = preview.getModels().getFirst().resource().getContents().getFirst();
+		var required = old.eClass().getEStructuralFeature("myClassStringAttribute");
+		assertThat(preview.hasFinalError(old)).isTrue();
+		assertThat(preview.hasFinalError(old, required)).isTrue();
 		resource.discardDerivedState();
 		assertThat(resource.getErrors()).isEmpty();
 		assertThat(preview.getModels()).isEmpty();
+		assertThat(preview.hasFinalError(old)).isFalse();
+		assertThat(preview.hasFinalError(old, required)).isFalse();
 		resource.installDerivedState(false);
 		resource.installDerivedState(false);
 		assertThat(preview.getFailures()).isEmpty();
@@ -576,11 +583,72 @@ public class EdeltaModelPreviewDiagnosticsTest extends EdeltaAbstractTest {
 		assertThat(preview.getValidationIssues()).as("Findings after reinstall, warnings %s, errors %s",
 			resource.getWarnings(), resource.getErrors()).hasSize(1);
 		assertThat(finalIssues(program)).hasSize(1);
+		var reinstalled = preview.getModels().getFirst().resource().getContents().getFirst();
+		assertThat(reinstalled).isNotSameAs(old);
+		assertThat(preview.hasFinalError(old)).isFalse();
+		assertThat(preview.hasFinalError(reinstalled)).isTrue();
 		resource.reparse(source.replace("lowerBound = 1", "lowerBound = 0"));
 		assertThat(finalIssues((EdeltaProgram) resource.getContents().getFirst())).isEmpty();
+		var repaired = derivedStateHelper.getModelPreview(resource);
+		assertThat(repaired.hasFinalError(repaired.getModels().getFirst().resource()
+			.getContents().getFirst())).isFalse();
+		assertThat(repaired.hasFinalError(reinstalled)).isFalse();
 		resource.reparse(source.replace("testmodels { \"models/MyClass.xmi\" }", ""));
 		assertThat(finalIssues((EdeltaProgram) resource.getContents().getFirst())).isEmpty();
 		assertThat(Files.readString(file)).isEqualTo(input);
+	}
+
+	@Test
+	public void preexistingErrorsUseFinalIdentitiesAcrossSelectedFiles() throws Exception {
+		var root = project();
+		var path = root.resolve("models/MyClass.xmi");
+		var invalid = Files.readString(path).replace("myClassStringAttribute=\"My Attribute Value\"", "");
+		Files.writeString(path, invalid);
+		Files.writeString(root.resolve("models/duplicate.xmi"), invalid);
+		Files.copy(DATA.resolve("MyClass.xmi"), root.resolve("models/valid.xmi"));
+		var program = parse(root, """
+			metamodel "mypackage"
+			testmodels { "models/MyClass.xmi" "models/duplicate.xmi" "models/valid.xmi" }
+			modifyEcore evolve epackage mypackage {}
+			""", requiredAttribute(root));
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		var models = preview.getModels();
+		assertThat(models).hasSize(3);
+		for (var model : models.subList(0, 2)) {
+			var owner = model.resource().getContents().getFirst();
+			var feature = owner.eClass().getEStructuralFeature("myClassStringAttribute");
+			assertThat(preview.hasFinalError(owner)).isTrue();
+			assertThat(preview.hasFinalError(owner, feature)).isTrue();
+			assertThat(preview.getMigrationExpression(owner, feature)).isNull();
+		}
+		var valid = models.getLast().resource().getContents().getFirst();
+		assertThat(preview.hasFinalError(valid)).isFalse();
+		assertThat(preview.hasFinalError(valid,
+			valid.eClass().getEStructuralFeature("myClassStringAttribute"))).isFalse();
+		assertThat(finalIssues(program)).hasSize(2);
+	}
+
+	@Test
+	public void requiredContainmentErrorsKeepTheExactOwnerAndFeature() throws Exception {
+		var root = project();
+		Files.writeString(root.resolve("models/container.xmi"), """
+			<mypackage:MyRoot xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI"
+			 xmlns:mypackage="http://my.package.org"/>
+			""");
+		var program = parse(root, """
+			metamodel "mypackage"
+			testmodels { "models/container.xmi" }
+			modifyEcore evolve epackage mypackage {
+				ecoreref(MyRoot.myContents).lowerBound = 1
+			}
+			""");
+		var preview = derivedStateHelper.getModelPreview(program.eResource());
+		var owner = preview.getModels().getFirst().resource().getContents().getFirst();
+		assertThat(preview.hasFinalError(owner)).isTrue();
+		assertThat(preview.hasFinalError(owner, owner.eClass().getEStructuralFeature("myContents")))
+			.isTrue();
+		assertThat(preview.hasFinalError(owner, owner.eClass().getEStructuralFeature("myReferences")))
+			.isFalse();
 	}
 
 	@Test
@@ -675,6 +743,17 @@ public class EdeltaModelPreviewDiagnosticsTest extends EdeltaAbstractTest {
 		assertThat(preview.getValidationIssues()).allSatisfy(issue -> assertThat(issue.finding().code())
 			.isEqualTo(EObjectValidator.EOBJECT__EVERY_MULTIPCITY_CONFORMS));
 		assertThat(preview.getModels().getFirst().resource().getContents()).hasSize(2);
+		for (var net : preview.getModels().getFirst().resource().getContents()) {
+			assertThat(preview.hasFinalError(net)).isFalse();
+			assertThat(net.eContents().stream().filter(preview::hasFinalError))
+				.singleElement().satisfies(transition -> {
+					assertThat(transition.eClass().getName()).isEqualTo("Transition");
+					assertThat(preview.hasFinalError(transition,
+						transition.eClass().getEStructuralFeature("out"))).isTrue();
+					assertThat(preview.hasFinalError(transition,
+						transition.eClass().getEStructuralFeature("name"))).isFalse();
+				});
+		}
 		assertThat(Files.readString(model)).isEqualTo(input);
 		var engine = new EdeltaEngine(EdeltaDefaultRuntime::new);
 		var engineEcore = engine.loadEcoreFile(ecorePath);

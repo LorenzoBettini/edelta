@@ -88,7 +88,9 @@ public class EdeltaModelPreviewValidator {
 		}
 	}
 
-	/** Exact diagnostic data, valid only while processing this batch. */
+	/** Exact diagnostic data, valid only while processing this batch.
+	 * An object with no feature denotes a directly identified object-only finding.
+	 */
 	public record Observation(Finding finding, EObject object, EStructuralFeature feature) {}
 
 	private record ObjectContext(Path path, String label) {}
@@ -403,11 +405,13 @@ public class EdeltaModelPreviewValidator {
 
 	private Observation observation(Finding finding, List<?> data,
 			Map<EObject, ObjectContext> objects) {
-		if (data.size() == 2 && data.get(0) instanceof EObject owner &&
-				objects.containsKey(owner) &&
-				data.get(1) instanceof EStructuralFeature property &&
-				owner.eClass().getEAllStructuralFeatures().contains(property)) {
-			return new Observation(finding, owner, property);
+		if (!data.isEmpty() && data.getFirst() instanceof EObject owner &&
+				objects.containsKey(owner)) {
+			if (data.size() == 1) return new Observation(finding, owner, null);
+			if (data.size() == 2 && data.get(1) instanceof EStructuralFeature property &&
+					owner.eClass().getEAllStructuralFeatures().contains(property)) {
+				return new Observation(finding, owner, property);
+			}
 		}
 		return new Observation(finding, null, null);
 	}

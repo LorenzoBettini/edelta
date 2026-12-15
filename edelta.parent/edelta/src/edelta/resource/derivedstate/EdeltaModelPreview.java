@@ -2,10 +2,12 @@ package edelta.resource.derivedstate;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EStructuralFeature;
@@ -45,6 +47,7 @@ public class EdeltaModelPreview {
 	private List<Model> models = List.of();
 	private final List<Failure> failures = new ArrayList<>();
 	private ResourceSet finalResourceSet;
+	private Map<EObject, Set<EStructuralFeature>> finalErrors = Collections.emptyMap();
 	private final Map<EObject, Map<EStructuralFeature, XExpression>> migrationExpressions =
 		new IdentityHashMap<>();
 
@@ -125,11 +128,35 @@ public class EdeltaModelPreview {
 
 	/** Takes ownership of the final output and its original private resource set. */
 	public void setModels(List<Model> models, ResourceSet owner) {
+		setModels(models, owner, Collections.emptyMap());
+	}
+
+	/**
+	 * Takes ownership of the final output and the validated error identities.
+	 *
+	 * @param models the final model resources and their source declarations
+	 * @param owner the private final resource set
+	 * @param errors a locally built identity index for these models, relinquished by the caller
+	 */
+	public void setModels(List<Model> models, ResourceSet owner,
+			Map<EObject, Set<EStructuralFeature>> errors) {
 		if (hasFailures()) {
 			throw new IllegalStateException("Cannot publish a failed model preview");
 		}
 		this.models = List.copyOf(models);
 		finalResourceSet = owner;
+		finalErrors = errors;
+	}
+
+	/** @return whether a final error directly identifies this exact object */
+	public boolean hasFinalError(EObject object) {
+		return finalErrors.containsKey(object);
+	}
+
+	/** @return whether a final error directly identifies this exact object and feature */
+	public boolean hasFinalError(EObject object, EStructuralFeature feature) {
+		var features = finalErrors.get(object);
+		return features != null && features.contains(feature);
 	}
 
 	/**
@@ -179,6 +206,7 @@ public class EdeltaModelPreview {
 			finalResourceSet.getResources().clear();
 		}
 		models = List.of();
+		finalErrors = Collections.emptyMap();
 		migrationExpressions.clear();
 		failures.clear();
 		validationIssues.clear();

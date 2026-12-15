@@ -43,6 +43,8 @@ import edelta.tests.additional.EdeltaFaultInjectingPreviewInterpreter;
  * @author Lorenzo Bettini
  */
 public class EdeltaInjectorProviderFaultyPreviewInterpreter extends EdeltaInjectorProvider {
+	public static final URI UNSELECTED = URI.createURI("memory:/unselected-target.xmi");
+
 	@Override
 	protected EdeltaRuntimeModule createRuntimeModule() {
 		return new EdeltaRuntimeModule() {
@@ -81,8 +83,7 @@ public class EdeltaInjectorProviderFaultyPreviewInterpreter extends EdeltaInject
 			case "fatal.xmi", "caught-fatal.xmi", "final-fatal.xmi" -> throw new AssertionError("fatal validation error");
 			case "unavailable.xmi", "operation-fallback.xmi" ->
 				new Batch(List.of(), Unavailable.FAILED);
-			case "warning.xmi" -> new Batch(List.of(new Observation(new Finding(inputs.getFirst().path(),
-				"test warning", Diagnostic.WARNING, "emf", 17, "MyClass", null), null, null)), null);
+			case "foreign-error.xmi" -> foreignError(expected, inputs.getFirst());
 			default -> super.validate(expected, inputs, cancelled);
 			};
 		}
@@ -98,10 +99,31 @@ public class EdeltaInjectorProviderFaultyPreviewInterpreter extends EdeltaInject
 			if (file.equals("final-cancel.xmi") && ++roots == 2)
 				return new BasicDiagnostic(Diagnostic.CANCEL, "test", 0, "cancel", new Object[0]);
 			if (file.equals("final-thrown.xmi")) throw new IllegalStateException("validation failed");
+			if (file.equals("warning.xmi"))
+				return new BasicDiagnostic(Diagnostic.WARNING, "emf", 17, "test warning",
+					new Object[] {root});
+			if (file.equals("object-errors.xmi")) {
+				var diagnostic = new BasicDiagnostic();
+				diagnostic.add(new BasicDiagnostic(Diagnostic.ERROR, "emf", 17, "object only",
+					new Object[] {root}));
+				diagnostic.add(new BasicDiagnostic(Diagnostic.ERROR, "emf", 18, "ambiguous",
+					new Object[] {root, EcoreUtil.create(root.eClass())}));
+				return diagnostic;
+			}
 			if (file.equals("final-encoded.xmi"))
 				return new BasicDiagnostic(Diagnostic.ERROR, "emf", -1, "failed",
 					new Object[] {new IllegalStateException("validation failed")});
 			return super.validateRoot(root, labels);
+		}
+
+		private Batch foreignError(ResourceSet expected, Input input) {
+			var other = new XMIResourceImpl(UNSELECTED);
+			expected.getResources().add(other);
+			var object = EcoreUtil.create(input.resource().getContents().getFirst().eClass());
+			other.getContents().add(object);
+			var finding = new Finding(input.path(), "foreign error", Diagnostic.ERROR, "emf", 17,
+				"MyClass", null);
+			return new Batch(List.of(new Observation(finding, object, null)), null);
 		}
 
 		@SuppressWarnings("unchecked")

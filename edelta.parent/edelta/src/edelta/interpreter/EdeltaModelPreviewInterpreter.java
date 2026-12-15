@@ -2,14 +2,17 @@ package edelta.interpreter;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
 import org.eclipse.core.runtime.OperationCanceledException;
+import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EStructuralFeature;
@@ -33,6 +36,7 @@ import edelta.edelta.EdeltaModifyEcoreOperation;
 import edelta.edelta.EdeltaProgram;
 import edelta.edelta.EdeltaTestModels;
 import edelta.interpreter.EdeltaModelPreviewValidator.Input;
+import edelta.interpreter.EdeltaModelPreviewValidator.Observation;
 import edelta.interpreter.EdeltaModelPreviewValidator.Unavailable;
 import edelta.lib.EdeltaDefaultRuntime;
 import edelta.lib.EdeltaModelManager;
@@ -41,6 +45,7 @@ import edelta.lib.EdeltaRuntime;
 import edelta.resource.EdeltaModelSourceSelector;
 import edelta.resource.derivedstate.EdeltaCopiedEPackagesMap;
 import edelta.resource.derivedstate.EdeltaModelPreview;
+import edelta.resource.derivedstate.EdeltaModelPreview.Model;
 import edelta.resource.derivedstate.EdeltaModelPreview.ValidationIssue;
 import edelta.validation.EdeltaValidator;
 
@@ -156,12 +161,12 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			var trace = migrator.trace.snapshot();
 			var expected = evolvingResources;
 			validatingFinal = true;
-			var issues = validateFinalModels(models, expected, trace);
-			if (issues == null) return;
+			var validation = validateFinalModels(models, expected, trace);
+			if (validation == null) return;
 			validatingFinal = false;
-			preview.setModels(models, expected);
+			preview.setModels(models, expected, validation.errors());
 			preview.setMigrationExpressions(trace);
-			issues.forEach(preview::addValidationIssue);
+			validation.issues().forEach(preview::addValidationIssue);
 		} catch (RuntimeException | Error exception) { // NOSONAR: we want to catch all exceptions, even unchecked ones
 			if (!preview.hasFailures() && !validatingFinal) {
 				recordPreviewFailure(finalCopy, exception);
@@ -272,41 +277,59 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			!previousWarnings.contains(warning));
 	}
 
-	/** Returns the findings, or {@code null} if validation stopped before publication. */
-	private List<ValidationIssue> validateFinalModels(List<EdeltaModelPreview.Model> models,
+	private record FinalValidation(List<ValidationIssue> issues,
+			Map<EObject, Set<EStructuralFeature>> errors) {}
+
+	/** Returns the final batch, or {@code null} if validation stopped before publication. */
+	private FinalValidation validateFinalModels(List<Model> models,
 			ResourceSet expected, Map<EObject, Map<EStructuralFeature, XExpression>> trace) {
 		var timeout = createTimeoutGuard();
-		List<ValidationIssue> issues;
+		FinalValidation validation;
 		try (timeout) {
 			var batch = validateModels(expected, models);
-			issues = new ArrayList<>();
+			var issues = new ArrayList<ValidationIssue>();
+			var errors = new IdentityHashMap<EObject, Set<EStructuralFeature>>();
 			if (batch.unavailable() != null) {
 				issues.add(new ValidationIssue(selectionFallback(), null, batch.unavailable(), true));
 			} else {
+				Set<Resource> selected = Collections.newSetFromMap(new IdentityHashMap<>());
+				models.forEach(model -> selected.add(model.resource()));
 				for (var observation : batch.observations()) {
 					EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
 					var finding = observation.finding();
 					var entry = selection.sourceEntries().get(finding.path());
 					issues.add(new ValidationIssue(finalSource.source(activeProgram, observation,
 						trace, entry), finding, null, true));
+					indexFinalError(observation, selected, errors);
 				}
 			}
 			EdeltaModelPreviewValidator.checkCancellation(activeIndicator::isCanceled);
+			validation = new FinalValidation(issues, errors);
 		} catch (CancellationException | OperationCanceledException _) {
-			issues = null;
+			validation = null;
 		}
 		if (timeout.timedOut()) {
 			activeProgram.eResource().getWarnings().add(new EdeltaInterpreterDiagnostic(
 				Severity.WARNING, EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION_TIMEOUT,
 				"Timeout while validating the final model preview.", selectionFallback(), null, -1,
 				new String[0]));
-			return null; // NOSONAR: an empty list means validation succeeded without findings.
+			return null; // NOSONAR: an empty batch means validation succeeded without findings.
 		}
-		return issues;
+		return validation;
 	}
 
-	private EdeltaModelPreviewValidator.Batch validateModels(ResourceSet expected,
-			List<EdeltaModelPreview.Model> models) {
+	private void indexFinalError(Observation observation, Set<Resource> selected,
+			Map<EObject, Set<EStructuralFeature>> errors) {
+		var owner = observation.object();
+		if (observation.finding().severity() != Diagnostic.ERROR || owner == null ||
+				!selected.contains(owner.eResource())) return;
+		var features = errors.computeIfAbsent(owner,
+			_ -> Collections.newSetFromMap(new IdentityHashMap<>()));
+		var feature = observation.feature();
+		if (feature != null) features.add(feature);
+	}
+
+	private EdeltaModelPreviewValidator.Batch validateModels(ResourceSet expected, List<Model> models) {
 		var inputs = models.stream().map(model -> new Input(model.sourcePath(), model.resource()))
 			.toList();
 		var batch = previewValidator.validate(expected, inputs, activeIndicator::isCanceled);
@@ -376,7 +399,7 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			}
 
 			private void validateTargets(CopyStage stage) {
-				List<EdeltaModelPreview.Model> models;
+				List<Model> models;
 				try {
 					models = EdeltaModelPreview.associate(selection.selected(), stage.targets());
 				} catch (IllegalStateException _) {
