@@ -144,17 +144,8 @@ public class EdeltaModelPreviewValidator {
 	private void inspect(ResourceSet expected, List<Input> inputs, List<EObject> roots,
 			Map<EObject, ObjectContext> objects, BooleanSupplier cancelled) {
 		if (expected == null) throw new UnsafeGraph(Unavailable.RESOURCES);
-		var attached = identitySet();
-		var uris = new HashSet<URI>();
-		for (var resource : expected.getResources()) {
-			checkCancellation(cancelled);
-			attached.add(resource);
-			// A repeated URI is relevant only when it names a selected input.
-			if (!uris.add(resource.getURI()) &&
-					inputs.stream().anyMatch(input -> Objects.equals(resource.getURI(), input.resource().getURI())))
-				throw new UnsafeGraph(Unavailable.RESOURCES);
-		}
-		var targets = identitySet();
+		var attached = inspectAttachedResources(expected, inputs, cancelled);
+		var targets = EdeltaModelPreviewValidator.<Resource>identitySet();
 		var classes = EdeltaModelPreviewValidator.<EClass>identitySet();
 		var references = EdeltaModelPreviewValidator.<EObject>identitySet();
 		for (var input : inputs) {
@@ -165,49 +156,83 @@ public class EdeltaModelPreviewValidator {
 				throw new UnsafeGraph(Unavailable.RESOURCES);
 			if (resource.getClass() != XMIResourceImpl.class)
 				throw new UnsafeGraph(Unavailable.UNSUPPORTED);
-			var contents = ((InternalEList<EObject>) resource.getContents()).basicIterator();
-			var pending = new ArrayDeque<Node>();
-			var ordinal = 0;
-			while (contents.hasNext()) {
-				var root = contents.next();
-				roots.add(root);
-				pending.add(new Node(root, null));
-				while (!pending.isEmpty()) {
-					checkCancellation(cancelled);
-					var node = pending.removeFirst();
-					var object = node.object();
-					checkProxy(object);
-					if (object.getClass() != DynamicEObjectImpl.class)
-						throw new UnsafeGraph(Unavailable.UNSUPPORTED);
-					var internal = (InternalEObject) object;
-					if (internal.eInternalContainer() != node.parent() ||
-							object.eResource() != resource || objects.containsKey(object))
-						throw new UnsafeGraph(Unavailable.RESOURCES);
-					var type = object.eClass();
-					checkClass(type, classes, cancelled);
-					checkSettings(type, cancelled);
-					objects.put(object, new ObjectContext(input.path(), label(object, ++ordinal)));
-					for (var reference : type.getEAllReferences()) {
-						checkCancellation(cancelled);
-						var value = object.eGet(reference, false);
-						if (reference.isMany()) {
-							if (value == null || value.getClass() != EcoreEList.Dynamic.class)
-								throw new UnsafeGraph(Unavailable.UNSUPPORTED);
-							var list = (InternalEList<?>) value;
-							for (var iterator = list.basicIterator(); iterator.hasNext();) {
-								checkCancellation(cancelled);
-								inspectReference(object, reference, iterator.next(), pending, references);
-							}
-						} else if (value != null) {
-							inspectReference(object, reference, value, pending, references);
-						}
-					}
-				}
-			}
+			inspectContents(input, roots, objects, classes, references, cancelled);
 		}
 		for (var target : references) {
 			checkCancellation(cancelled);
 			if (!objects.containsKey(target)) throw new UnsafeGraph(Unavailable.EXTERNAL);
+		}
+	}
+
+	private Set<Resource> inspectAttachedResources(ResourceSet expected, List<Input> inputs,
+			BooleanSupplier cancelled) {
+		var attached = EdeltaModelPreviewValidator.<Resource>identitySet();
+		var uris = new HashSet<URI>();
+		for (var resource : expected.getResources()) {
+			checkCancellation(cancelled);
+			attached.add(resource);
+			var uri = resource.getURI();
+			// A repeated URI is relevant only when it names a selected input.
+			if (!uris.add(uri) &&
+					inputs.stream().anyMatch(input -> Objects.equals(uri, input.resource().getURI())))
+				throw new UnsafeGraph(Unavailable.RESOURCES);
+		}
+		return attached;
+	}
+
+	/** Walks each root and its containment tree in order without resolving references. */
+	private void inspectContents(Input input, List<EObject> roots,
+			Map<EObject, ObjectContext> objects, Set<EClass> classes, Set<EObject> references,
+			BooleanSupplier cancelled) {
+		var resource = input.resource();
+		var contents = ((InternalEList<EObject>) resource.getContents()).basicIterator();
+		var pending = new ArrayDeque<Node>();
+		var ordinal = 0;
+		while (contents.hasNext()) {
+			var root = contents.next();
+			roots.add(root);
+			pending.add(new Node(root, null));
+			while (!pending.isEmpty()) {
+				checkCancellation(cancelled);
+				var node = pending.removeFirst();
+				checkAttachment(node, resource, objects);
+				var object = node.object();
+				var type = object.eClass();
+				checkClass(type, classes, cancelled);
+				checkSettings(type, cancelled);
+				objects.put(object, new ObjectContext(input.path(), label(object, ++ordinal)));
+				inspectReferences(object, type, pending, references, cancelled);
+			}
+		}
+	}
+
+	private void checkAttachment(Node node, Resource resource, Map<EObject, ObjectContext> objects) {
+		var object = node.object();
+		checkProxy(object);
+		if (object.getClass() != DynamicEObjectImpl.class)
+			throw new UnsafeGraph(Unavailable.UNSUPPORTED);
+		var internal = (InternalEObject) object;
+		if (internal.eInternalContainer() != node.parent() ||
+				object.eResource() != resource || objects.containsKey(object))
+			throw new UnsafeGraph(Unavailable.RESOURCES);
+	}
+
+	private void inspectReferences(EObject object, EClass type, ArrayDeque<Node> pending,
+			Set<EObject> references, BooleanSupplier cancelled) {
+		for (var reference : type.getEAllReferences()) {
+			checkCancellation(cancelled);
+			var value = object.eGet(reference, false);
+			if (reference.isMany()) {
+				if (value == null || value.getClass() != EcoreEList.Dynamic.class)
+					throw new UnsafeGraph(Unavailable.UNSUPPORTED);
+				var list = (InternalEList<?>) value;
+				for (var iterator = list.basicIterator(); iterator.hasNext();) {
+					checkCancellation(cancelled);
+					inspectReference(object, reference, iterator.next(), pending, references);
+				}
+			} else if (value != null) {
+				inspectReference(object, reference, value, pending, references);
+			}
 		}
 	}
 
@@ -234,25 +259,30 @@ public class EdeltaModelPreviewValidator {
 		}
 		for (var feature : type.getEStructuralFeatures()) {
 			checkCancellation(cancelled);
-			checkProxy(feature);
-			var generic = feature.getEGenericType();
-			checkType(generic);
-			var classifier = generic.eGet(EGENERIC_TYPE__ECLASSIFIER, false);
-			if (feature instanceof EAttribute) {
-				if (!(classifier instanceof EDataType data) || !supportedData(data))
-					throw new UnsafeGraph(Unavailable.UNSUPPORTED);
-			} else {
-				var reference = (EReference) feature;
-				if (!(classifier instanceof EClass referenced) || !reference.getEKeys().isEmpty())
-					throw new UnsafeGraph(Unavailable.UNSUPPORTED);
-				var opposite = (EReference) reference.eGet(EREFERENCE__EOPPOSITE, false);
-				if (opposite != null) {
-					checkProxy(opposite);
-					checkClass(opposite.getEContainingClass(), checked, cancelled);
-				}
-				checkClass(referenced, checked, cancelled);
-			}
+			checkFeature(feature, checked, cancelled);
 		}
+	}
+
+	private void checkFeature(EStructuralFeature feature, Set<EClass> checked,
+			BooleanSupplier cancelled) {
+		checkProxy(feature);
+		var generic = feature.getEGenericType();
+		checkType(generic);
+		var classifier = generic.eGet(EGENERIC_TYPE__ECLASSIFIER, false);
+		if (feature instanceof EAttribute) {
+			if (!(classifier instanceof EDataType data) || !supportedData(data))
+				throw new UnsafeGraph(Unavailable.UNSUPPORTED);
+			return;
+		}
+		var reference = (EReference) feature;
+		if (!(classifier instanceof EClass referenced) || !reference.getEKeys().isEmpty())
+			throw new UnsafeGraph(Unavailable.UNSUPPORTED);
+		var opposite = (EReference) reference.eGet(EREFERENCE__EOPPOSITE, false);
+		if (opposite != null) {
+			checkProxy(opposite);
+			checkClass(opposite.getEContainingClass(), checked, cancelled);
+		}
+		checkClass(referenced, checked, cancelled);
 	}
 
 	private void checkSettings(EClass type, BooleanSupplier cancelled) {
@@ -325,26 +355,9 @@ public class EdeltaModelPreviewValidator {
 		checkCancellation(cancelled);
 		if (diagnostic.getSeverity() == Diagnostic.CANCEL) throw new CancellationException();
 		var diagnosticData = Objects.requireNonNullElse(diagnostic.getData(), List.of());
-		if (diagnostic.getCode() == -1) {
-			for (var data : diagnosticData) {
-				if (data instanceof Throwable cause) {
-					checkFailure(cause);
-					throw new UnsafeGraph(Unavailable.FAILED);
-				}
-			}
-		}
-		for (var data : diagnosticData) {
-			if (data instanceof EObject object && objects.containsKey(object)) {
-				context = objects.get(object);
-				break;
-			}
-		}
-		for (var data : diagnosticData) {
-			if (data instanceof EStructuralFeature structuralFeature) {
-				feature = structuralFeature.getName();
-				break;
-			}
-		}
+		if (diagnostic.getCode() == -1) checkDiagnosticFailure(diagnosticData);
+		context = diagnosticContext(diagnosticData, objects, context);
+		feature = diagnosticFeature(diagnosticData, feature);
 		var actionableChild = false;
 		for (var child : diagnostic.getChildren()) {
 			actionableChild |= collect(child, context, feature, objects, findings, cancelled, false);
@@ -356,15 +369,47 @@ public class EdeltaModelPreviewValidator {
 		if (severity != Diagnostic.ERROR && severity != Diagnostic.WARNING) return actionableChild;
 		var finding = new Finding(context.path(), diagnostic.getMessage(), severity,
 			diagnostic.getSource(), diagnostic.getCode(), context.label(), feature);
-		if (diagnosticData.size() == 2 && diagnosticData.get(0) instanceof EObject owner &&
-				objects.containsKey(owner) &&
-				diagnosticData.get(1) instanceof EStructuralFeature property &&
-				owner.eClass().getEAllStructuralFeatures().contains(property)) {
-			findings.add(new Observation(finding, owner, property));
-		} else {
-			findings.add(new Observation(finding, null, null));
-		}
+		findings.add(observation(finding, diagnosticData, objects));
 		return true;
+	}
+
+	private void checkDiagnosticFailure(List<?> data) {
+		for (var value : data) {
+			if (value instanceof Throwable cause) {
+				checkFailure(cause);
+				throw new UnsafeGraph(Unavailable.FAILED);
+			}
+		}
+	}
+
+	private ObjectContext diagnosticContext(List<?> data, Map<EObject, ObjectContext> objects,
+			ObjectContext inherited) {
+		for (var value : data) {
+			if (value instanceof EObject object && objects.containsKey(object)) {
+				return objects.get(object);
+			}
+		}
+		return inherited;
+	}
+
+	private String diagnosticFeature(List<?> data, String inherited) {
+		for (var value : data) {
+			if (value instanceof EStructuralFeature feature) {
+				return feature.getName();
+			}
+		}
+		return inherited;
+	}
+
+	private Observation observation(Finding finding, List<?> data,
+			Map<EObject, ObjectContext> objects) {
+		if (data.size() == 2 && data.get(0) instanceof EObject owner &&
+				objects.containsKey(owner) &&
+				data.get(1) instanceof EStructuralFeature property &&
+				owner.eClass().getEAllStructuralFeatures().contains(property)) {
+			return new Observation(finding, owner, property);
+		}
+		return new Observation(finding, null, null);
 	}
 
 	static void checkCancellation(BooleanSupplier cancelled) {
@@ -383,7 +428,9 @@ public class EdeltaModelPreviewValidator {
 				Thread.currentThread().interrupt();
 				throw new CancellationException(interruption.getMessage());
 			}
-			default -> { }
+			default -> {
+				// Ordinary exceptions may wrap one of the conditions above.
+			}
 			}
 		}
 	}

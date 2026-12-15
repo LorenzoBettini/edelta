@@ -38,8 +38,13 @@ public class EdeltaFinalValidationSource {
 		}
 		var object = observation.object();
 		var value = object.eGet(feature, false);
-		var count = feature.isMany() ? ((List<?>) value).size() :
-			(feature.isUnsettable() ? object.eIsSet(feature) : value != null) ? 1 : 0;
+		int count;
+		if (feature.isMany()) {
+			count = ((List<?>) value).size();
+		} else {
+			var present = feature.isUnsettable() ? object.eIsSet(feature) : value != null;
+			count = present ? 1 : 0;
+		}
 		var expression = located(program, boundChange(program, feature, count));
 		if (expression != null) return expression;
 		// A proven difference ending in an empty property supplies evidence of

@@ -132,7 +132,7 @@ public class EdeltaModelPreviewValidatorTest {
 						owner.eGet(ref, false)).isSameAs(proxy);
 					if (!containment && !multiple) {
 						// A resolving read supplies the positive control for the same proxy.
-						var resolved = owner.eGet(ref, true);
+						var resolved = (InternalEObject) owner.eGet(ref, true);
 						assertThat(reads).contains(URI.createURI("memory:/" + file));
 						if (file.startsWith("external")) {
 							assertThat(resolved).isNotSameAs(proxy);
@@ -169,10 +169,11 @@ public class EdeltaModelPreviewValidatorTest {
 		graph.model();
 		graph.model();
 		var inputs = List.of(graph.input());
-		assertThatThrownBy(() -> noInvocation().validate(graph.set, inputs, () -> true))
+		var preflightValidator = noInvocation();
+		assertThatThrownBy(() -> preflightValidator.validate(graph.set, inputs, () -> true))
 			.isInstanceOf(CancellationException.class);
 		var checks = new AtomicInteger();
-		assertThatThrownBy(() -> noInvocation().validate(graph.set, inputs,
+		assertThatThrownBy(() -> preflightValidator.validate(graph.set, inputs,
 			() -> checks.incrementAndGet() == 5)).isInstanceOf(CancellationException.class);
 		var calls = new AtomicInteger();
 		var cancelled = new AtomicBoolean();
@@ -208,10 +209,12 @@ public class EdeltaModelPreviewValidatorTest {
 		var graph = new Graph();
 		graph.model();
 		var fatal = new AssertionError("fatal");
-		assertThatThrownBy(() -> graph.validate(withRoot(root -> new BasicDiagnostic(
+		var failingValidator = withRoot(root -> new BasicDiagnostic(
 			Diagnostic.ERROR, EObjectValidator.DIAGNOSTIC_SOURCE, -1, "failed",
-			new Object[] {root, fatal})))).isSameAs(fatal);
-		assertThatThrownBy(() -> graph.validate(withRoot(_ -> Diagnostic.CANCEL_INSTANCE)))
+			new Object[] {root, fatal}));
+		assertThatThrownBy(() -> graph.validate(failingValidator)).isSameAs(fatal);
+		var cancellingValidator = withRoot(_ -> Diagnostic.CANCEL_INSTANCE);
+		assertThatThrownBy(() -> graph.validate(cancellingValidator))
 			.isInstanceOf(CancellationException.class);
 	}
 
@@ -288,13 +291,14 @@ public class EdeltaModelPreviewValidatorTest {
 				new Object[] {}));
 			return aggregate;
 		}));
-		assertThat(batch.observations()).hasSize(2).allSatisfy(observation -> {
+		var observations = batch.observations();
+		assertThat(observations).hasSize(2).allSatisfy(observation -> {
 			var finding = observation.finding();
 			assertThat(finding.message()).isEqualTo("leaf");
 			assertThat(finding.featureName()).isEqualTo("name");
 			assertThat(finding.objectLabel()).isEqualTo("Node “same”");
 		});
-		assertThatThrownBy(() -> batch.observations().clear())
+		assertThatThrownBy(observations::clear)
 			.isInstanceOf(UnsupportedOperationException.class);
 	}
 
@@ -321,15 +325,20 @@ public class EdeltaModelPreviewValidatorTest {
 	public void wrappedCancellationAndInterruptArePreserved() {
 		var graph = new Graph();
 		graph.model();
-		assertThatThrownBy(() -> graph.validate(withRoot(_ -> {
+		var cancellingValidator = withRoot(_ -> {
 			throw new IllegalStateException(new OperationCanceledException());
-		}))).isInstanceOf(OperationCanceledException.class);
+		});
+		var interruptingValidator = withRoot(_ -> {
+			throw new IllegalStateException(new InterruptedException("interrupted"));
+		});
+		var preflightValidator = noInvocation();
+		assertThatThrownBy(() -> graph.validate(cancellingValidator))
+			.isInstanceOf(OperationCanceledException.class);
 		try {
-			assertThatThrownBy(() -> graph.validate(withRoot(_ -> {
-				throw new IllegalStateException(new InterruptedException("interrupted"));
-			}))).isInstanceOf(CancellationException.class);
+			assertThatThrownBy(() -> graph.validate(interruptingValidator))
+				.isInstanceOf(CancellationException.class);
 			assertThat(Thread.currentThread().isInterrupted()).isTrue();
-			assertThatThrownBy(() -> graph.validate(noInvocation()))
+			assertThatThrownBy(() -> graph.validate(preflightValidator))
 				.isInstanceOf(CancellationException.class);
 		} finally {
 			Thread.interrupted();

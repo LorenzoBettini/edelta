@@ -145,37 +145,40 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			var previousWarnings = List.copyOf(program.eResource().getWarnings());
 			super.evaluateModifyEcoreOperations(program);
 			if (validationError != null) throw validationError;
-			if (!preview.hasFailures() && !validationCancelled &&
-					!interpretationTimedOut(previousWarnings)) {
-				finalCopy = true;
-				copyFailure = null;
-				migrator.copyModels();
-				migrator.checkSourceModel();
-				var resources = new ArrayList<>(migrator.getEvolvingModelManager().getModelResources());
-				var models = EdeltaModelPreview.associate(selection.selected(), resources);
-				var trace = migrator.trace.snapshot();
-				var expected = evolvingResources;
-				validatingFinal = true;
-				var issues = validateFinalModels(models, expected, trace);
-				if (issues == null) return;
-				validatingFinal = false;
-				preview.setModels(models, expected);
-				preview.setMigrationExpressions(trace);
-				issues.forEach(preview::addValidationIssue);
-			}
+			if (preview.hasFailures() || validationCancelled ||
+					interpretationTimedOut(previousWarnings)) return;
+			finalCopy = true;
+			copyFailure = null;
+			migrator.copyModels();
+			migrator.checkSourceModel();
+			var resources = new ArrayList<>(migrator.getEvolvingModelManager().getModelResources());
+			var models = EdeltaModelPreview.associate(selection.selected(), resources);
+			var trace = migrator.trace.snapshot();
+			var expected = evolvingResources;
+			validatingFinal = true;
+			var issues = validateFinalModels(models, expected, trace);
+			if (issues == null) return;
+			validatingFinal = false;
+			preview.setModels(models, expected);
+			preview.setMigrationExpressions(trace);
+			issues.forEach(preview::addValidationIssue);
 		} catch (RuntimeException | Error exception) { // NOSONAR: we want to catch all exceptions, even unchecked ones
 			if (!preview.hasFailures() && !validatingFinal) {
-				preview.addFailure(new EdeltaModelPreview.Failure(
-					finalCopy ? "FINAL_COPY" : "INTERPRETATION",
-					migrator == null ? fallbackExpression() :
-						migrator.failureExpression(exception, null),
-					failurePath(), exception, failureObjectContext()));
+				recordPreviewFailure(finalCopy, exception);
 			}
 			if (validationError != null) throw validationError;
 			throw exception;
 		} finally {
 			clearPreviewState();
 		}
+	}
+
+	private void recordPreviewFailure(boolean finalCopy, Throwable exception) {
+		var expression = migrator == null ? fallbackExpression() :
+			migrator.failureExpression(exception, null);
+		preview.addFailure(new EdeltaModelPreview.Failure(
+			finalCopy ? "FINAL_COPY" : "INTERPRETATION", expression,
+			failurePath(), exception, failureObjectContext()));
 	}
 
 	private void clearPreviewState() {
@@ -269,6 +272,7 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 			!previousWarnings.contains(warning));
 	}
 
+	/** Returns the findings, or {@code null} if validation stopped before publication. */
 	private List<ValidationIssue> validateFinalModels(List<EdeltaModelPreview.Model> models,
 			ResourceSet expected, Map<EObject, Map<EStructuralFeature, XExpression>> trace) {
 		var timeout = createTimeoutGuard();
@@ -296,7 +300,7 @@ public class EdeltaModelPreviewInterpreter extends EdeltaDefaultInterpreter {
 				Severity.WARNING, EdeltaValidator.MODEL_PREVIEW_FINAL_VALIDATION_TIMEOUT,
 				"Timeout while validating the final model preview.", selectionFallback(), null, -1,
 				new String[0]));
-			return null;
+			return null; // NOSONAR: an empty list means validation succeeded without findings.
 		}
 		return issues;
 	}

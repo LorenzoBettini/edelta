@@ -52,11 +52,15 @@ final class StageValidationProbe {
 		ObservedMigrator(EdeltaModelManager originals, Consumer<CopyStage> complete) {
 			super(originals);
 			setMigrationObserver(new MigrationObserver() {
-				@Override public void copied(CopyStage stage) {}
+				@Override public void copied(CopyStage stage) {
+					// Observe only the completed stage, after post-copy callbacks.
+				}
 				@Override public void completed(CopyStage stage) {
 					complete.accept(stage);
 				}
-				@Override public void lineageInvalidated() {}
+				@Override public void lineageInvalidated() {
+					// This probe does not track model lineage.
+				}
 			});
 		}
 	}

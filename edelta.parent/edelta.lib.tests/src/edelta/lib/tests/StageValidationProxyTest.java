@@ -94,7 +94,7 @@ class StageValidationProxyTest {
 				assertThat(set.getResources()).anyMatch(resource -> resource.getURI().equals(uri));
 				if (resolves) {
 					assertThat(leaves).isEmpty();
-					assertThat(target.eGet(link, false)).isNotSameAs(proxy);
+					assertThat((InternalEObject) target.eGet(link, false)).isNotSameAs(proxy);
 					assertThat(events).contains(Notification.RESOLVE);
 				} else {
 					assertThat(leaves).singleElement().satisfies(leaf -> {
