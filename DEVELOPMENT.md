@@ -57,10 +57,8 @@ configuration.
   files retain their surrounding formatting; unrelated reformatting is avoided.
 - The source baseline is Java 25. `var` is useful when the inferred type is
   obvious; `final` can improve clarity for parameters and local variables.
-- New classes include `@author Lorenzo Bettini` in their Javadoc. Public and
-  protected methods, and nontrivial lifecycle behavior, have appropriate
-  Javadoc. This is especially important for copied EPackages, derived state,
-  interpretation, and model migration.
+- Use Java’s unnamed variable or parameter syntax (`_`) when the value is
+  unused and the declaration supports it, such as an unused lambda parameter.
 - AssertJ is preferred for new assertions. Existing tests use both JUnit 4
   and JUnit Jupiter; new tests follow the surrounding test class.
 - Changes to dependencies or Java baselines generally require coordinated
