@@ -7,9 +7,11 @@ import java.util.function.BooleanSupplier;
 import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 
+import com.google.inject.Binder;
+
 import edelta.EdeltaRuntimeModule;
-import edelta.interpreter.EdeltaModelPreviewValidator;
 import edelta.interpreter.EdeltaInterpreter;
+import edelta.interpreter.EdeltaModelPreviewValidator;
 import edelta.tests.EdeltaInjectorProvider;
 import edelta.tests.additional.EdeltaFaultInjectingPreviewInterpreter;
 
@@ -22,8 +24,10 @@ public class EdeltaInjectorProviderFaultyPreviewInterpreter extends EdeltaInject
 	@Override
 	protected EdeltaRuntimeModule createRuntimeModule() {
 		return new EdeltaRuntimeModule() {
-			public Class<? extends EdeltaModelPreviewValidator> bindEdeltaModelPreviewValidator() {
-				return FaultyValidation.class;
+			@Override
+			public void configure(Binder binder) {
+				super.configure(binder);
+				binder.bind(EdeltaModelPreviewValidator.class).to(FaultyValidation.class);
 			}
 
 			@Override

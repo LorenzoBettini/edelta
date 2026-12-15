@@ -3,10 +3,17 @@ package edelta.tests.additional;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.impl.DynamicEObjectImpl;
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
+import org.eclipse.xtext.util.CancelIndicator;
+import org.eclipse.xtext.xbase.XBlockExpression;
+import org.eclipse.xtext.xbase.XExpression;
+import org.eclipse.xtext.xbase.interpreter.IEvaluationContext;
 
+import edelta.edelta.EdeltaModifyEcoreOperation;
 import edelta.edelta.EdeltaTestModels;
 import edelta.interpreter.EdeltaSafeInterpreter;
 import edelta.lib.EdeltaRuntime;
@@ -94,7 +101,7 @@ public class EdeltaFaultInjectingPreviewInterpreter extends EdeltaSafeInterprete
 			runtime.modelMigration(migrator -> migrator.copyRule(_ -> false, (_, _, _) -> {}));
 		}
 		if (name.equals("detached.xmi")) {
-			var targets = new ArrayList<org.eclipse.emf.ecore.EObject>();
+			var targets = new ArrayList<EObject>();
 			runtime.modelMigration(migrator -> migrator.copyRule(_ -> true,
 				(_, _, target) -> targets.add(target), () -> {
 					var resource = targets.getFirst().eResource();
@@ -103,18 +110,18 @@ public class EdeltaFaultInjectingPreviewInterpreter extends EdeltaSafeInterprete
 		}
 		if (name.equals("unstaged.xmi")) {
 			var source = selection.selected().getFirst().resource().getContents().getFirst();
-			var result = org.eclipse.emf.ecore.util.EcoreUtil.create(source.eClass());
+			var result = EcoreUtil.create(source.eClass());
 			runtime.modelMigration(migrator -> migrator.copyFrom(result, source));
 		}
 		return runtime;
 	}
 	@Override
-	protected Object doEvaluate(org.eclipse.xtext.xbase.XExpression expression,
-			org.eclipse.xtext.xbase.interpreter.IEvaluationContext context,
-			org.eclipse.xtext.util.CancelIndicator indicator) {
+	protected Object doEvaluate(XExpression expression,
+			IEvaluationContext context,
+			CancelIndicator indicator) {
 		var result = super.doEvaluate(expression, context, indicator);
-		if (expression instanceof org.eclipse.xtext.xbase.XBlockExpression &&
-				expression.eContainer() instanceof edelta.edelta.EdeltaModifyEcoreOperation &&
+		if (expression instanceof XBlockExpression &&
+				expression.eContainer() instanceof EdeltaModifyEcoreOperation &&
 				selection.selected().getFirst().path().getFileName().toString()
 					.equals("operation-fallback.xmi")) {
 			runtime.modelMigration(migrator -> migrator.copyRule(_ -> false, (_, _, _) -> {}));

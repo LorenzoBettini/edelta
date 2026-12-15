@@ -3,8 +3,11 @@ package edelta.tests;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,21 +17,32 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
+import org.eclipse.core.runtime.OperationCanceledException;
 import org.eclipse.emf.common.notify.Notification;
 import org.eclipse.emf.common.notify.impl.AdapterImpl;
-import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.BasicDiagnostic;
+import org.eclipse.emf.common.util.Diagnostic;
 import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
+import org.eclipse.emf.ecore.EDataType;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EReference;
+import org.eclipse.emf.ecore.EStructuralFeature;
+import org.eclipse.emf.ecore.EValidator;
 import org.eclipse.emf.ecore.EcoreFactory;
 import org.eclipse.emf.ecore.EcorePackage;
 import org.eclipse.emf.ecore.InternalEObject;
+import org.eclipse.emf.ecore.impl.DynamicEObjectImpl;
+import org.eclipse.emf.ecore.impl.EFactoryImpl;
+import org.eclipse.emf.ecore.impl.EStructuralFeatureImpl;
 import org.eclipse.emf.ecore.resource.impl.ExtensibleURIConverterImpl;
 import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.util.EObjectValidator;
+import org.eclipse.emf.ecore.util.EcoreUtil;
 import org.eclipse.emf.ecore.util.InternalEList;
+import org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl;
 import org.eclipse.emf.ecore.xmi.impl.XMIResourceImpl;
 import org.junit.Test;
 
@@ -91,16 +105,16 @@ public class EdeltaModelPreviewValidatorTest {
 					var notifications = new ArrayList<Integer>();
 					graph.set.getPackageRegistry().put(graph.pkg.getNsURI(), graph.pkg);
 					graph.set.getResourceFactoryRegistry().getExtensionToFactoryMap().put(
-						"model", new org.eclipse.emf.ecore.xmi.impl.XMIResourceFactoryImpl());
+						"model", new XMIResourceFactoryImpl());
 					graph.set.setURIConverter(new ExtensibleURIConverterImpl() {
 						@Override
 						public InputStream createInputStream(URI uri, Map<?, ?> options)
 								throws IOException {
 							reads.add(uri);
 							if (file.startsWith("missing")) throw new IOException("missing");
-							return new java.io.ByteArrayInputStream(("""
+							return new ByteArrayInputStream(("""
 								<graph:Node xmlns:graph="urn:preview-validator"/>
-								""").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+								""").getBytes(StandardCharsets.UTF_8));
 						}
 					});
 					owner.eAdapters().add(new AdapterImpl() {
@@ -196,7 +210,7 @@ public class EdeltaModelPreviewValidatorTest {
 		assertThatThrownBy(() -> graph.validate(withRoot(root -> new BasicDiagnostic(
 			Diagnostic.ERROR, EObjectValidator.DIAGNOSTIC_SOURCE, -1, "failed",
 			new Object[] {root, fatal})))).isSameAs(fatal);
-		assertThatThrownBy(() -> graph.validate(withRoot(root -> Diagnostic.CANCEL_INSTANCE)))
+		assertThatThrownBy(() -> graph.validate(withRoot(_ -> Diagnostic.CANCEL_INSTANCE)))
 			.isInstanceOf(CancellationException.class);
 	}
 
@@ -231,23 +245,23 @@ public class EdeltaModelPreviewValidatorTest {
 	public void unsupportedTypesAndDelegatesAreRejectedBeforeReadingSettings() {
 		var graph = new Graph();
 		graph.model();
-		org.eclipse.emf.ecore.util.EcoreUtil.setSettingDelegates(graph.pkg, List.of("custom"));
+		EcoreUtil.setSettingDelegates(graph.pkg, List.of("custom"));
 		assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
-		org.eclipse.emf.ecore.util.EcoreUtil.setSettingDelegates(graph.pkg, List.of());
-		org.eclipse.emf.ecore.util.EcoreUtil.setValidationDelegates(graph.pkg, List.of("custom"));
+		EcoreUtil.setSettingDelegates(graph.pkg, List.of());
+		EcoreUtil.setValidationDelegates(graph.pkg, List.of("custom"));
 		assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
-		org.eclipse.emf.ecore.util.EcoreUtil.setValidationDelegates(graph.pkg, List.of());
-		org.eclipse.emf.ecore.util.EcoreUtil.setConversionDelegates(graph.pkg, List.of("custom"));
+		EcoreUtil.setValidationDelegates(graph.pkg, List.of());
+		EcoreUtil.setConversionDelegates(graph.pkg, List.of("custom"));
 		assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
-		org.eclipse.emf.ecore.util.EcoreUtil.setConversionDelegates(graph.pkg, List.of());
-		org.eclipse.emf.ecore.EValidator.Registry.INSTANCE.put(graph.pkg,
-			(org.eclipse.emf.ecore.EValidator.Descriptor) () -> {
+		EcoreUtil.setConversionDelegates(graph.pkg, List.of());
+		EValidator.Registry.INSTANCE.put(graph.pkg,
+			(EValidator.Descriptor) () -> {
 				throw new AssertionError("Validator descriptor must stay inactive");
 			});
 		try {
 			assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
 		} finally {
-			org.eclipse.emf.ecore.EValidator.Registry.INSTANCE.remove(graph.pkg);
+			EValidator.Registry.INSTANCE.remove(graph.pkg);
 		}
 		graph.attribute("object", EcorePackage.Literals.EJAVA_OBJECT);
 		assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
@@ -286,11 +300,11 @@ public class EdeltaModelPreviewValidatorTest {
 	public void wrappedCancellationAndInterruptArePreserved() {
 		var graph = new Graph();
 		graph.model();
-		assertThatThrownBy(() -> graph.validate(withRoot(root -> {
-			throw new IllegalStateException(new org.eclipse.core.runtime.OperationCanceledException());
-		}))).isInstanceOf(org.eclipse.core.runtime.OperationCanceledException.class);
+		assertThatThrownBy(() -> graph.validate(withRoot(_ -> {
+			throw new IllegalStateException(new OperationCanceledException());
+		}))).isInstanceOf(OperationCanceledException.class);
 		try {
-			assertThatThrownBy(() -> graph.validate(withRoot(root -> {
+			assertThatThrownBy(() -> graph.validate(withRoot(_ -> {
 				throw new IllegalStateException(new InterruptedException("interrupted"));
 			}))).isInstanceOf(CancellationException.class);
 			assertThat(Thread.currentThread().isInterrupted()).isTrue();
@@ -313,7 +327,7 @@ public class EdeltaModelPreviewValidatorTest {
 		assertThat(noInvocation().validate(graph.set,
 			List.of(new Input(Path.of("custom.model"), custom)), () -> false).unavailable())
 			.isEqualTo(Unavailable.UNSUPPORTED);
-		graph.resource.getContents().add(new org.eclipse.emf.ecore.impl.DynamicEObjectImpl(
+		graph.resource.getContents().add(new DynamicEObjectImpl(
 			graph.type) {});
 		assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
 	}
@@ -356,16 +370,16 @@ public class EdeltaModelPreviewValidatorTest {
 	public void rejectsGroupSettingsAndUnexpectedRawReferenceValues() {
 		var graph = new Graph();
 		var ref = graph.reference("ref", true, false);
-		var internal = (org.eclipse.emf.ecore.EStructuralFeature.Internal) ref;
-		var object = (org.eclipse.emf.ecore.impl.DynamicEObjectImpl) graph.model();
+		var internal = (EStructuralFeature.Internal) ref;
+		var object = (DynamicEObjectImpl) graph.model();
 		var ordinary = internal.getSettingDelegate();
-		internal.setSettingDelegate(new org.eclipse.emf.ecore.impl.EStructuralFeatureImpl
-			.InternalSettingDelegateFeatureMapDelegator(ref, ref));
+		internal.setSettingDelegate(new EStructuralFeatureImpl.InternalSettingDelegateFeatureMapDelegator(
+			ref, ref));
 		assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
-		internal.setSettingDelegate((org.eclipse.emf.ecore.EStructuralFeature.Internal.SettingDelegate)
-			java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
-				new Class<?>[] {org.eclipse.emf.ecore.EStructuralFeature.Internal.SettingDelegate.class},
-				(_proxy, _method, _args) -> { throw new AssertionError("custom delegate invoked"); }));
+		internal.setSettingDelegate((EStructuralFeature.Internal.SettingDelegate)
+			Proxy.newProxyInstance(getClass().getClassLoader(),
+				new Class<?>[] {EStructuralFeature.Internal.SettingDelegate.class},
+				(_, _, _) -> { throw new AssertionError("custom delegate invoked"); }));
 		assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
 		internal.setSettingDelegate(ordinary);
 		object.eGet(ref, false);
@@ -392,7 +406,7 @@ public class EdeltaModelPreviewValidatorTest {
 		key.setEType(data);
 		assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
 		key.setEType(EcorePackage.Literals.ESTRING);
-		graph.pkg.setEFactoryInstance(new org.eclipse.emf.ecore.impl.EFactoryImpl() {});
+		graph.pkg.setEFactoryInstance(new EFactoryImpl() {});
 		assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
 	}
 
@@ -400,7 +414,7 @@ public class EdeltaModelPreviewValidatorTest {
 	public void diagnosticCollectionHandlesDataFreeAndNestedDiagnostics() {
 		var graph = new Graph();
 		graph.model();
-		var batch = graph.validate(withRoot(root -> {
+		var batch = graph.validate(withRoot(_ -> {
 			var aggregate = new BasicDiagnostic();
 			var parent = new BasicDiagnostic(Diagnostic.WARNING, "emf", 15, "parent",
 				new Object[] {"scalar"});
@@ -451,7 +465,6 @@ public class EdeltaModelPreviewValidatorTest {
 	@Test
 	public void rejectsDetachedAndRepeatedRootsEvenInASelectedResource() {
 		var graph = new Graph();
-		@SuppressWarnings("unchecked")
 		var contents = (InternalEList<EObject>) graph.resource.getContents();
 		var unattached = graph.pkg.getEFactoryInstance().create(graph.type);
 		contents.basicAdd(unattached, null);
@@ -496,7 +509,7 @@ public class EdeltaModelPreviewValidatorTest {
 	@Test
 	public void rejectsGeneratedSchemasAndCachedEnumConversionDelegates() {
 		var graph = new Graph();
-		var object = new org.eclipse.emf.ecore.impl.DynamicEObjectImpl(EcorePackage.Literals.ECLASS);
+		var object = new DynamicEObjectImpl(EcorePackage.Literals.ECLASS);
 		graph.resource.getContents().add(object);
 		assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
 		graph.resource.getContents().clear();
@@ -505,11 +518,11 @@ public class EdeltaModelPreviewValidatorTest {
 		graph.pkg.getEClassifiers().add(enumeration);
 		graph.attribute("type", enumeration);
 		graph.model();
-		var delegate = org.eclipse.emf.ecore.EDataType.Internal.ConversionDelegate.class;
-		((org.eclipse.emf.ecore.EDataType.Internal) enumeration).setConversionDelegate(
-			delegate.cast(java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+		var delegate = EDataType.Internal.ConversionDelegate.class;
+		((EDataType.Internal) enumeration).setConversionDelegate(
+			delegate.cast(Proxy.newProxyInstance(getClass().getClassLoader(),
 				new Class<?>[] {delegate},
-				(_proxy, _method, _args) -> { throw new AssertionError("custom converter invoked"); })));
+				(_, _, _) -> { throw new AssertionError("custom converter invoked"); })));
 		assertThat(graph.validate(noInvocation()).unavailable()).isEqualTo(Unavailable.UNSUPPORTED);
 	}
 
@@ -521,7 +534,7 @@ public class EdeltaModelPreviewValidatorTest {
 		blank.eSet(name, " ");
 		graph.model();
 		var external = graph.pkg.getEFactoryInstance().create(graph.type);
-		var outcome = graph.validate(withRoot(root -> new BasicDiagnostic(Diagnostic.WARNING,
+		var outcome = graph.validate(withRoot(_ -> new BasicDiagnostic(Diagnostic.WARNING,
 			"emf", 17, "test warning", new Object[] {external})));
 		assertThat(outcome.findings()).extracting(finding -> finding.objectLabel())
 			.containsExactly("Node #1", "Node #2");
@@ -534,7 +547,7 @@ public class EdeltaModelPreviewValidatorTest {
 		var first = new IllegalStateException("first");
 		var second = new IllegalStateException("second", first);
 		first.initCause(second);
-		assertThat(graph.validate(withRoot(_root -> { throw first; })).unavailable())
+		assertThat(graph.validate(withRoot(_ -> { throw first; })).unavailable())
 			.isEqualTo(Unavailable.FAILED);
 	}
 
@@ -544,7 +557,7 @@ public class EdeltaModelPreviewValidatorTest {
 	}
 
 	private static EdeltaModelPreviewValidator noInvocation() {
-		return withRoot(root -> { throw new AssertionError("Unexpected validation"); });
+		return withRoot(_ -> { throw new AssertionError("Unexpected validation"); });
 	}
 
 	private static EdeltaModelPreviewValidator withRoot(Function<EObject, Diagnostic> validate) {
@@ -557,14 +570,14 @@ public class EdeltaModelPreviewValidatorTest {
 
 	@SuppressWarnings("unchecked")
 	private static <T> InternalEList<T> many(EObject object,
-			org.eclipse.emf.ecore.EStructuralFeature reference) {
+			EStructuralFeature reference) {
 		return (InternalEList<T>) object.eGet(reference, false);
 	}
 
 	private static final class Graph {
 		private final ResourceSetImpl set = new ResourceSetImpl();
 		private final XMIResourceImpl resource = resource("same");
-		private final org.eclipse.emf.ecore.EPackage pkg = EcoreFactory.eINSTANCE.createEPackage();
+		private final EPackage pkg = EcoreFactory.eINSTANCE.createEPackage();
 		private final EClass type = EcoreFactory.eINSTANCE.createEClass();
 
 		private Graph() {
@@ -590,8 +603,8 @@ public class EdeltaModelPreviewValidatorTest {
 			return new Input(Path.of("same.model"), resource);
 		}
 
-		private org.eclipse.emf.ecore.EAttribute attribute(String name,
-				org.eclipse.emf.ecore.EDataType data) {
+		private EAttribute attribute(String name,
+				EDataType data) {
 			var result = EcoreFactory.eINSTANCE.createEAttribute();
 			result.setName(name);
 			result.setEType(data);
